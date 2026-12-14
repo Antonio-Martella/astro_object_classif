@@ -186,8 +186,10 @@ class TestKaggleDownloaderSave:
 
         datapath_config = MagicMock(spec=DataPathConfig)
         datapath_config.raw_data_path = raw_data_path
+        datapath_config.raw_data_metadata = tmp_path / "data" / "raw" / "Star_Classification_metadata.json"
 
         kaggle_config = MagicMock(spec=KaggleConfig)
+        kaggle_config.dataset_path = "owner/dataset"
 
         df = pd.DataFrame({"a": [1, 2, 3]})
 
@@ -208,8 +210,10 @@ class TestKaggleDownloaderSave:
 
         datapath_config = MagicMock(spec=DataPathConfig)
         datapath_config.raw_data_path = raw_data_path
+        datapath_config.raw_data_metadata = tmp_path / "data" / "raw" / "Star_Classification_metadata.json"
 
         kaggle_config = MagicMock(spec=KaggleConfig)
+        kaggle_config.dataset_path = "owner/dataset"
 
         df = pd.DataFrame({"a": [1, 2, 3]})
 
@@ -226,8 +230,10 @@ class TestKaggleDownloaderSave:
 
         datapath_config = MagicMock(spec=DataPathConfig)
         datapath_config.raw_data_path = raw_data_path
+        datapath_config.raw_data_metadata = tmp_path / "data" / "raw" / "Star_Classification_metadata.json"
 
         kaggle_config = MagicMock(spec=KaggleConfig)
+        kaggle_config.dataset_path = "owner/dataset"
 
         df_test = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
 

@@ -1,16 +1,16 @@
 import logging
 import time
-from pathlib import Path
 
 import mlflow
 import pandas as pd
 
 from configs.paths import DataPathConfig
 from src.predict.predictor import AstroPredict
-from src.utils.logger import restore_logging_after_mlflow, setup_logger
+from src.utils.logger import restore_logging_after_mlflow
 from src.utils.validate_type import validate_type
 
 logger = logging.getLogger(__name__)
+
 
 def _predict_single_instance(record: pd.DataFrame, predictor: AstroPredict) -> dict:
     """
@@ -81,7 +81,6 @@ def run_single_prediction(
         except Exception as e:
             raise RuntimeError(f"Predictor instantiation failed. Error: {e}") from e
 
-
     logger.info("=" * 60)
     logger.info("STARTING REAL-TIME STREAMING SIMULATION")
     logger.info("=" * 60)
@@ -127,7 +126,10 @@ def run_single_prediction(
         r_i = data["r"] - data["i"]
         i_z = data["i"] - data["z"]
 
-        line_bands = f"Bands       : u={data['u']:.2f} | g={data['g']:.2f} | r={data['r']:.2f} | i={data['i']:.2f} | z={data['z']:.2f}"
+        line_bands = (
+            f"Bands       : u={data['u']:.2f} | g={data['g']:.2f} | r={data['r']:.2f} | "
+            f"i={data['i']:.2f} | z={data['z']:.2f}"
+        )
         line_colors = f"Color Index : u-g={u_g:.2f} | g-r={g_r:.2f} | r-i={r_i:.2f} | i-z={i_z:.2f}"
         line_red = f"Redshift    : {data['redshift']:.5f}"
         line_pred = f"Prediction  : {prediction['prediction']}"
@@ -155,6 +157,6 @@ def run_single_prediction(
                 break
             elif continue_evaluation in ("n", "no"):
                 logger.info("User ended single-record evaluation session.")
-                return
+                return None
             else:
                 logger.warning("Invalid response; please answer with 'y' or 'n'.")

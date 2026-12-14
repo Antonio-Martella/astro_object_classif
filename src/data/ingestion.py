@@ -1,7 +1,7 @@
+import json
 import logging
 
 import kagglehub
-import json
 import pandas as pd
 from kagglehub import KaggleDatasetAdapter
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
@@ -64,7 +64,7 @@ class KaggleDownloader:
         self.datapath_config.raw_data_path.parent.mkdir(parents=True, exist_ok=True)
         df.to_csv(self.datapath_config.raw_data_path, index=False)
 
-        metadata = {}
+        metadata: dict[str, str | int | list[str]] = {}
         metadata["path_dataset_kaggle"] = self.kaggle_config.dataset_path
         metadata["dataset_length"] = len(df)
         metadata["columns"] = df.columns.to_list()

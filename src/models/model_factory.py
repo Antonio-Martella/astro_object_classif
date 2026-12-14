@@ -1,14 +1,14 @@
+import inspect
 import warnings
 from typing import Any, cast
-import inspect
 
 from src.models import (
     CatBoostModel,
     DenseNNModel,
+    ExtraTreesModel,
     LightGBMModel,
     LogRegModel,
     RandomForestModel,
-    ExtraTreesModel,
     SGDModel,
     SVCModel,
     XGBoostModel,
@@ -39,21 +39,33 @@ class ModelFactory:
         # Per la rete neurale elenchiamo i parametri gestiti dal suo costruttore
         if model_name == "dense_nn":
             return {
-                "optimizer", "num_layer", "num_perceptron", "drop_out",
-                "batch_norm", "learning_rate", "hidden_act_func", "act_func",
-                "class_weights", "verbose", "random_seed", "batch_size",
-                "metric_monitor_callback", "factor_reducer_callback",
-                "patience_lrreducer", "patience_earlystop", "verbose_cb",
+                "optimizer",
+                "num_layer",
+                "num_perceptron",
+                "drop_out",
+                "batch_norm",
+                "learning_rate",
+                "hidden_act_func",
+                "act_func",
+                "class_weights",
+                "verbose",
+                "random_seed",
+                "batch_size",
+                "metric_monitor_callback",
+                "factor_reducer_callback",
+                "patience_lrreducer",
+                "patience_earlystop",
+                "verbose_cb",
             }
-        
+
         model_class = cls._registry[model_name]
-        
+
         temp_instance = model_class()
         underlying = getattr(temp_instance, "model", None)
-        
+
         if underlying is not None and hasattr(underlying, "get_params"):
             return set(underlying.get_params().keys())
-        
+
         sig = inspect.signature(model_class.__init__)
         return {p for p in sig.parameters.keys() if p not in ("self", "kwargs")}
 
@@ -61,10 +73,8 @@ class ModelFactory:
     def get_model(cls, model_name: str, **kwargs: Any) -> BaseModel:
         if model_name not in cls._registry:
             valid_models = list(cls._registry.keys())
-            raise ValueError(
-                f"Model '{model_name}' is not supported. Valid models are: {valid_models}"
-            )
-        
+            raise ValueError(f"Model '{model_name}' is not supported. Valid models are: {valid_models}")
+
         if kwargs:
             valid_params = cls.get_valid_params(model_name)
             invalid_keys = set(kwargs.keys()) - valid_params

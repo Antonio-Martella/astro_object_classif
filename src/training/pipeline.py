@@ -29,7 +29,8 @@ def build_training_pipeline(
     Builds a complete training pipeline with preprocessing, optional resampling, and model training.
 
     Args:
-        - preprocess_config (PreprocessingConfig, None) : Configuration for preprocessing steps. If None, loads default config.
+        - preprocess_config (PreprocessingConfig, None) : Configuration for preprocessing steps.
+            If None, loads default config.
         - model_name (str) : Name of the model to use (e.g., "random_forest", "xgboost").
         - scaler_strategy (str) : Strategy for feature scaling (e.g., "standard", "robust").
         - resampling_strategy (str, None) : Optional resampling strategy (e.g., "smote", "undersampling").

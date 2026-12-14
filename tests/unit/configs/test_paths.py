@@ -1,5 +1,6 @@
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+
 import pytest
 
 from configs.paths import (
@@ -76,6 +77,7 @@ class TestDataPathConfig:
             "optimization_dir_log",
             "custom_model_dir",
             "monitoring_reports_dir",
+            "figures_dir",
         ],
     )
     def test_default_subdirectory_and_file(self, paths, paths_configs):
@@ -139,7 +141,7 @@ class TestDataPathConfig:
             "processed_data_metadata",
             "cleaner_pipeline",
             "target_le",
-            "pipeline_best_model",
+            "best_model_pipeline",
             "custom_model_pipeline",
             "mlflow_db_path",
             "best_model_metrics",

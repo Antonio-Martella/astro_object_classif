@@ -7,6 +7,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class KaggleConfig:
     """Configuration for Kaggle raw dataset acquisition and validation."""
+
     dataset_path: str
     file_name: str
     dataset_columns: list[str]
@@ -16,6 +17,7 @@ class KaggleConfig:
 @dataclass(frozen=True)
 class SplitHoldoutConfig:
     """Configuration for production simulation holdout splitting."""
+
     daily_split_batch_size: int
     holdout_split: float
     ref_col: str
@@ -24,6 +26,7 @@ class SplitHoldoutConfig:
 @dataclass(frozen=True)
 class SplitTrainingConfig:
     """Configuration for ML model training and validation splitting."""
+
     col_group: str
     train_split: float
     target_column: str
@@ -36,6 +39,7 @@ class SplitTrainingConfig:
 @dataclass(frozen=True)
 class CleanPreprocessingConfig:
     """Configuration for data cleaning, sentinel removal, and color indices creation."""
+
     anomaly_values: list[int | float]
     new_features: list[list[str]]
     columns_to_hold: list[str]
@@ -44,6 +48,7 @@ class CleanPreprocessingConfig:
 @dataclass(frozen=True)
 class PreprocessingConfig:
     """Configuration for continuous feature normalization and scaling."""
+
     columns_to_scale: list[str]
 
 
@@ -53,6 +58,7 @@ class PreprocessingConfig:
 @dataclass(frozen=True)
 class DriftDetectionConfig:
     """Configuration for feature and class distribution drift detection."""
+
     ks_threshold: float
     max_shift_class: float
     max_drift_ratio: float
@@ -61,6 +67,7 @@ class DriftDetectionConfig:
 @dataclass(frozen=True)
 class PerformanceMonitoringConfig:
     """Configuration for batch performance tracking and alert degradation limits."""
+
     metric_to_monitor: str
     min_global_threshold: float
     min_sectorial_threshold: float
@@ -71,6 +78,7 @@ class PerformanceMonitoringConfig:
 @dataclass(frozen=True)
 class RetrainingPolicyConfig:
     """Configuration for MLOps automated model retraining decision logic."""
+
     metric_to_monitor: str
     consecutive_critical_threshold: int
     catastrophic_drop_threshold: float
@@ -84,6 +92,7 @@ class RetrainingPolicyConfig:
 @dataclass(frozen=True)
 class RandomSeedConfig:
     """Configuration for global random seeds across the pipeline."""
+
     random_seed_train_split: int
     random_seed_resempling: int
     random_seed_sgkf: int

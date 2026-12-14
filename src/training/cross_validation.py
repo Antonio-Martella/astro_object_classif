@@ -5,7 +5,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.preprocessing import LabelEncoder
 
 from configs.pipeline_config import PreprocessingConfig
-from configs.pipeline_loader import load_random_seed_config, load_preprocessing_config
+from configs.pipeline_loader import load_preprocessing_config, load_random_seed_config
 from src.training.pipeline import build_training_pipeline
 from src.utils.metrics import evaluate_classification_metrics
 from src.utils.validate_type import validate_type
@@ -124,4 +124,4 @@ def run_cross_validation(
 
     df_metrics = pd.DataFrame(all_folds_metrics)
 
-    return df_metrics.mean().to_dict()
+    return {str(k): float(v) for k, v in df_metrics.mean().to_dict().items()}

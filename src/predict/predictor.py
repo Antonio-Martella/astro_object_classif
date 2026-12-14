@@ -24,11 +24,11 @@ logger.propagate = True
 
 class AstroPredict:
     def __init__(
-        self, 
-        model_name: str | None = None, 
-        model_version: str | None = "latest", 
+        self,
+        model_name: str | None = None,
+        model_version: str | None = "latest",
         data_path: DataPathConfig | None = None,
-        verbose: bool = False
+        verbose: bool = False,
     ):
         validate_type(
             model_name=(model_name, (str, type(None))),
@@ -118,14 +118,12 @@ class AstroPredict:
         model_versions = self.client.get_latest_versions(self.model_name)
 
         if not model_versions:
-            raise ValueError(
-                f"No versions found for registered model '{self.model_name}'."
-            )
+            raise ValueError(f"No versions found for registered model '{self.model_name}'.")
 
         model_version = model_versions[0]
         run = self.client.get_run(model_version.run_id)
         metrics = run.data.metrics
 
-        logger.info(f"Metrics loaded successfully from the best model in mlflow.")
+        logger.info("Metrics loaded successfully from the best model in mlflow.")
 
         return metrics

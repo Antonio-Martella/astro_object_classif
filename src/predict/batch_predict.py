@@ -1,9 +1,7 @@
 import json
-import os
 import logging
-from datetime import datetime
+import os
 from pathlib import Path
-from typing import Any
 
 import mlflow
 import pandas as pd
@@ -55,7 +53,7 @@ def batch_dataset_prediction(
         except Exception as e:
             raise RuntimeError(f"Unable to perform prediction on batch file datapoints. Error: {e}") from e
 
-        if output_csv_path is not None and save_individual_batches:
+        if out_path is not None and save_individual_batches:
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path_batch = out_path.with_stem(f"{out_path.stem}_{batch_id}")
             df_batch_predict.to_csv(out_path_batch, index=False)
@@ -72,7 +70,7 @@ def batch_dataset_prediction(
         batch_id += 1
 
     logger.info("Successful batch predictions.")
-    if output_csv_path is not None:
+    if out_path is not None:
         logger.info(f"Predictions successfully saved in: '{out_path.parent}'")
 
     df_all_predicted = pd.concat(list_predicted, ignore_index=True)
@@ -113,7 +111,7 @@ def full_dataset_predict(
     out_path = Path(output_csv_path) if output_csv_path is not None else None
     metrics_path = Path(metrics_path) if metrics_path is not None else None
 
-    if output_csv_path is not None:
+    if out_path is not None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         df_predicted.to_csv(out_path, index=False)
         logger.info(f"Predictions successfully saved in: '{out_path}'")
@@ -129,27 +127,25 @@ def full_dataset_predict(
     return df_predicted, None
 
 
-
 def _single_batch_prediction(
-        predictor: AstroPredict,
-        input_csv_path: Path,
-        input_dir_path: Path,
-    ) -> None:
-    """
-    """
+    predictor: AstroPredict,
+    input_csv_path: Path,
+    input_dir_path: Path,
+) -> None:
+    """ """
     logger.info("Let's start predicting the provided batch file...")
     logger.info(f"Loading dataset for Batch Prediction from: {input_csv_path}")
 
     # Define the path where the prediction file will be saved, if not already provided.
-    output_csv_path = input_dir_path / "prediction" / \
-        f"prediction_{str(input_csv_path.relative_to(input_dir_path))}" 
+    output_csv_path = input_dir_path / "prediction" / f"prediction_{str(input_csv_path.relative_to(input_dir_path))}"
     output_csv_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Define the path where the dataset metrics will be saved,
     # provided the dataset contains the 'target' column.
-    output_metrics_path = Path(output_csv_path).parent / \
-        f"metrics_{str(Path(input_csv_path).relative_to(input_dir_path)).removesuffix('.csv')}.json" \
-
+    output_metrics_path = (
+        Path(output_csv_path).parent
+        / f"metrics_{str(Path(input_csv_path).relative_to(input_dir_path)).removesuffix('.csv')}.json"
+    )
     # Load the dataset
     df = pd.read_csv(input_csv_path)
     logger.info(f"Dataset successfully loaded ({len(df)} observations).")
@@ -179,29 +175,29 @@ def _single_batch_prediction(
 
 
 def _dir_batch_prediction(
-        predictor: AstroPredict,
-        input_dir_path: Path,
-    ):
-
-    csv_files = [csv_file for csv_file in os.listdir(input_dir_path) if '.csv' in csv_file]
+    predictor: AstroPredict,
+    input_dir_path: Path,
+):
+    csv_files = [csv_file for csv_file in os.listdir(input_dir_path) if ".csv" in csv_file]
 
     for csv_file in csv_files:
         dataset_path = input_dir_path / f"{csv_file}"
         _single_batch_prediction(
             predictor=predictor,
             input_csv_path=dataset_path,
-            input_dir_path = input_dir_path,
+            input_dir_path=input_dir_path,
         )
 
+
 def run_prediction(
-    input_path: str | Path | list,
+    input_path: str | Path,
     output_path: str | Path | None = None,
     output_metrics_path: str | Path | None = None,
     model_name: str = "Classification_Astro_Model",
     model_version: str = "latest",
     config_path: DataPathConfig | None = None,
     save_individual_batches: bool = False,
-) -> tuple[pd.DataFrame | None, dict[str, Any] | None]:
+) -> None:
     validate_type(
         input_path=(input_path, (str, Path)),
         output_path=(output_path, (str, Path, type(None))),
@@ -215,7 +211,7 @@ def run_prediction(
     # Path configuration
     config_path = DataPathConfig() if config_path is None else config_path
 
-    # 
+    #
     mlflow.set_tracking_uri(f"sqlite:///{config_path.mlflow_db_path}")
     restore_logging_after_mlflow()
 
@@ -233,22 +229,20 @@ def run_prediction(
         logger.info("Predictor instantiation successful.")
     except Exception as e:
         raise RuntimeError(f"Predictor instantiation failed. Error: {e}") from e
-    
+
     # The path of the provided dataset directory is extracted.
     if Path(input_path).is_dir():
         input_dir_path = Path(input_path)
-        output_path_dir = input_dir_path / "prediction" 
 
         _dir_batch_prediction(
             predictor,
             input_dir_path,
         )
 
-
     elif Path(input_path).is_file():
         # Verifico che effettivamente il file passato sia in formatao '.csv'
-        if not Path(input_path).suffix.lower() == '.csv':
-            raise ValueError(f"The provided dataset file must be in '.csv' format.")
+        if not Path(input_path).suffix.lower() == ".csv":
+            raise ValueError("The provided dataset file must be in '.csv' format.")
 
         # Memorizzo il path della directory di input
         input_dir_path = Path(input_path).parent
@@ -256,7 +250,7 @@ def run_prediction(
         try:
             _single_batch_prediction(
                 predictor,
-                Path(input_path), 
+                Path(input_path),
                 input_dir_path,
             )
             logger.info("Batch prediction completed.")
@@ -271,10 +265,8 @@ if __name__ == "__main__":
 
     data_path = DataPathConfig()
 
-    df_predicted, metrics_full = run_prediction(
-        input_csv_path=data_path.split_production_path,
-        output_csv_path=data_path.holdout_dataset_predicted,
+    run_prediction(
+        input_path=data_path.split_production_path,
+        output_path=data_path.holdout_dataset_predicted,
         output_metrics_path=data_path.holdout_dataset_metrics,
-        batch_size=None,
     )
-    print(df_predicted.info())

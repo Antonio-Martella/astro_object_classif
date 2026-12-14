@@ -16,15 +16,15 @@ class ExcludeOptunaFilter(logging.Filter):
 
 
 _file_handler_ref = None
-_main_handler_ref = None 
+_main_handler_ref = None
 
 
 def setup_logger(
-        level=logging.INFO, 
-        run_log_file_path: str | Path | None = None,
-        handler_mode: str = "w",
-        main_log_file_path: str | Path | None = None
-    ) -> None:
+    level=logging.INFO,
+    run_log_file_path: str | Path | None = None,
+    handler_mode: str = "w",
+    main_log_file_path: str | Path | None = None,
+) -> None:
     global _file_handler_ref, _main_handler_ref
 
     logging.getLogger("alembic").setLevel(logging.WARNING)
@@ -58,7 +58,6 @@ def setup_logger(
 
         handlers.append(file_main_handler)
         _main_handler_ref = file_main_handler
-    
 
     logging.basicConfig(
         level=level,

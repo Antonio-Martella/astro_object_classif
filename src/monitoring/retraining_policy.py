@@ -3,7 +3,6 @@ from typing import Any
 
 from configs.pipeline_config import RetrainingPolicyConfig
 from configs.pipeline_loader import load_retraining_policy_config
-
 from src.utils.validate_type import validate_type
 
 logger = logging.getLogger(__name__)
@@ -11,31 +10,32 @@ logger = logging.getLogger(__name__)
 
 class AstroRetrainingPolicy:
     def __init__(
-            self,
-            retraining_policy_config: RetrainingPolicyConfig | None = None,
-            verbose: int = 2,
-        ) -> None:
+        self,
+        retraining_policy_config: RetrainingPolicyConfig | None = None,
+        verbose: int = 2,
+    ) -> None:
         """
         Class to evaluate the retraining policy based on performance and drift metrics.
 
         Args:
-            retraining_policy_config (RetrainingPolicyConfig | None): Configuration for the retraining policy. 
+            retraining_policy_config (RetrainingPolicyConfig | None): Configuration for the retraining policy.
                                                                       If None, it will load the default configuration.
             verbose (int): Verbosity level for logging (Default is 2):
                 - 0 for logging all messages
                 - 1 for only warnings
                 - 2 for only errors
-        
+
         Raises:
             ValueError: If any of the configuration parameters are not structured correctly.
         """
         validate_type(
-            retraining_policy_config=(retraining_policy_config, (RetrainingPolicyConfig,type(None))),
+            retraining_policy_config=(retraining_policy_config, (RetrainingPolicyConfig, type(None))),
             verbose=(verbose, int),
         )
 
-        retraining_policy_config = \
+        retraining_policy_config = (
             load_retraining_policy_config() if retraining_policy_config is None else retraining_policy_config
+        )
 
         self.metric_to_monitor = retraining_policy_config.metric_to_monitor
         self.consecutive_critical_threshold = retraining_policy_config.consecutive_critical_threshold
@@ -50,23 +50,16 @@ class AstroRetrainingPolicy:
             raise ValueError("Attention: 'consecutive_critical_threshold' should be a positive integer.")
 
         if (
-            not isinstance(self.catastrophic_drop_threshold, float) or 
-            self.catastrophic_drop_threshold <= 0 or 
-            self.catastrophic_drop_threshold > 1
+            not isinstance(self.catastrophic_drop_threshold, float)
+            or self.catastrophic_drop_threshold <= 0
+            or self.catastrophic_drop_threshold > 1
         ):
             raise ValueError("Attention: 'catastrophic_drop_threshold' should be a float between (0,1].")
 
-        if (
-            not isinstance(self.max_drift_ratio, float) or 
-            self.max_drift_ratio <= 0 or 
-            self.max_drift_ratio > 1
-        ):
+        if not isinstance(self.max_drift_ratio, float) or self.max_drift_ratio <= 0 or self.max_drift_ratio > 1:
             raise ValueError("Attention: 'max_drift_ratio' should be a float between (0,1].")
 
-        if (
-            not isinstance(self.cooldown_batches, int) or 
-            self.cooldown_batches <= 0
-        ):
+        if not isinstance(self.cooldown_batches, int) or self.cooldown_batches <= 0:
             raise ValueError("Attention: 'cooldown_batches' should be a positive integer.")
 
         self.verbose = verbose
@@ -76,10 +69,10 @@ class AstroRetrainingPolicy:
             logger.setLevel(logging.ERROR)
 
     def _evaluate_performance_triggers(
-            self, 
-            daily_performance: dict[str, dict[str, dict[str, Any]]],
-            past_report: dict[str, dict[str, dict[str, Any]]],
-        ) -> dict[str, Any]:
+        self,
+        daily_performance: dict[str, dict[str, dict[str, Any]]],
+        past_report: dict[str, dict[str, dict[str, Any]]],
+    ) -> dict[str, Any]:
         """
         Evaluate whether the performance triggers retraining based on the daily performance and past report.
 
@@ -89,7 +82,7 @@ class AstroRetrainingPolicy:
 
         Returns:
             dict[str, Any]: The evaluation result indicating whether retraining is triggered and the reason.
-        
+
         Raises:
             ValueError: If the daily performance or past report are not structured correctly.
         """
@@ -105,10 +98,10 @@ class AstroRetrainingPolicy:
                 "triggered": None,
                 "consecutive_critical_count": None,
                 "is_catastrophic": None,
-                "reason": "⚠️ Attention: No daily performance data available, maybe the batch file doesn't have y_true!"
+                "reason": "⚠️ Attention: No daily performance data available, maybe the batch file doesn't have y_true!",
             }
             return performance_report
-        
+
         if len(daily_performance.keys()) != 1:
             raise ValueError("The 'daily_performance' should contain exactly one file's performance data.")
 
@@ -117,20 +110,18 @@ class AstroRetrainingPolicy:
         daily_performance = daily_performance[name_file]
 
         # Initialize the daily performance report dictionary
-        performance_report: dict[str, Any] = {
+        performance_report = {
             "triggered": False,
             "consecutive_critical_count": 0,
             "is_catastrophic": False,
-            "reason": None
+            "reason": None,
         }
 
-        if ("alarm" not in daily_performance or 
-            "severity" not in daily_performance["alarm"]
-        ):
+        if "alarm" not in daily_performance or "severity" not in daily_performance["alarm"]:
             raise ValueError("The 'daily_performance' doesn't contain the 'alarm' key or 'severity' information.")
         # Check if today's performance is critical and update the consecutive critical count accordingly
         if daily_performance["alarm"]["severity"] == "CRITICAL":
-            performance_report["consecutive_critical_count"]  += 1
+            performance_report["consecutive_critical_count"] += 1
         else:
             performance_report["reason"] = "🟢 OK"
             logger.info("Performance is not critical. No retraining triggered.")
@@ -148,22 +139,31 @@ class AstroRetrainingPolicy:
 
             if last_day is not None:
                 if (
-                    "performance" not in past_report[last_day] or 
-                    "consecutive_critical_count" not in past_report[last_day]["performance"]
+                    "performance" not in past_report[last_day]
+                    or "consecutive_critical_count" not in past_report[last_day]["performance"]
                 ):
-                    raise ValueError("The 'past_report' for the last day doesn't contain the 'consecutive_critical_count' information.")
-                performance_report["consecutive_critical_count"] += \
-                    past_report[last_day]["performance"]["consecutive_critical_count"] 
+                    raise ValueError(
+                        "The 'past_report' for the last day doesn't contain the "
+                        "'consecutive_critical_count' information."
+                    )
+                performance_report["consecutive_critical_count"] += past_report[last_day]["performance"][
+                    "consecutive_critical_count"
+                ]
 
         if (
-            "delta_vs_baseline" not in daily_performance or 
-            self.metric_to_monitor not in daily_performance["delta_vs_baseline"] or 
-            "relative_drop_pct" not in daily_performance["delta_vs_baseline"][self.metric_to_monitor]
+            "delta_vs_baseline" not in daily_performance
+            or self.metric_to_monitor not in daily_performance["delta_vs_baseline"]
+            or "relative_drop_pct" not in daily_performance["delta_vs_baseline"][self.metric_to_monitor]
         ):
-            raise ValueError("The 'daily_performance' for the current batch doesn't contain the 'relative_drop_pct' information.")
+            raise ValueError(
+                "The 'daily_performance' for the current batch doesn't contain the 'relative_drop_pct' information."
+            )
         # Check for catastrophic drop before evaluating consecutive critical count
-        if daily_performance["delta_vs_baseline"][self.metric_to_monitor]["relative_drop_pct"] >= self.catastrophic_drop_threshold:
-            performance_report["triggered"] = True    # <------- Retraining Enablement
+        if (
+            daily_performance["delta_vs_baseline"][self.metric_to_monitor]["relative_drop_pct"]
+            >= self.catastrophic_drop_threshold
+        ):
+            performance_report["triggered"] = True  # <------- Retraining Enablement
             performance_report["is_catastrophic"] = True
             performance_report["reason"] = (
                 f"🔴🔴🔴 Catastrophic drop {self.metric_to_monitor} "
@@ -175,14 +175,15 @@ class AstroRetrainingPolicy:
 
         # Check if the consecutive critical count has reached the threshold
         if performance_report["consecutive_critical_count"] >= self.consecutive_critical_threshold:
-            performance_report["triggered"] = True    # <------- Retraining Enablement
-            performance_report["reason"]= (
+            performance_report["triggered"] = True  # <------- Retraining Enablement
+            performance_report["reason"] = (
                 f"🔴 {self.metric_to_monitor} for {performance_report['consecutive_critical_count']} consecutive days"
                 f" -> TRIGGERED"
             )
             logger.warning(
-                "The metric %s has been critical for %d consecutive days. Triggering retraining.", 
-                self.metric_to_monitor, performance_report["consecutive_critical_count"]
+                "The metric %s has been critical for %d consecutive days. Triggering retraining.",
+                self.metric_to_monitor,
+                performance_report["consecutive_critical_count"],
             )
             return performance_report
 
@@ -193,18 +194,18 @@ class AstroRetrainingPolicy:
             f"(drop of {daily_performance['delta_vs_baseline'][self.metric_to_monitor]['relative_drop_pct']*100:.2f}%)"
         )
         logger.warning(
-            "The metric %s has been critical for %d with a drop of %.2f%%.", 
-            self.metric_to_monitor, performance_report["consecutive_critical_count"], 
-            daily_performance['delta_vs_baseline'][self.metric_to_monitor]['relative_drop_pct'] * 100
+            "The metric %s has been critical for %d with a drop of %.2f%%.",
+            self.metric_to_monitor,
+            performance_report["consecutive_critical_count"],
+            daily_performance["delta_vs_baseline"][self.metric_to_monitor]["relative_drop_pct"] * 100,
         )
 
         return performance_report
 
-
     def _evaluate_drift_triggers(
-            self, 
-            daily_drift: dict[str, dict[str, Any]],
-        ) -> dict[str, Any]:
+        self,
+        daily_drift: dict[str, dict[str, Any]],
+    ) -> dict[str, Any]:
         """
         Evaluate the drift triggers based on the daily drift report.
 
@@ -213,7 +214,7 @@ class AstroRetrainingPolicy:
 
         Returns:
             dict[str, Any]: The drift report indicating whether retraining is triggered and the reasons.
-        
+
         Raises:
             ValueError: If the daily drift report is not structured correctly.
         """
@@ -238,7 +239,7 @@ class AstroRetrainingPolicy:
             "drifted_features": [],
             "prediction_drift_detected": False,
             "target_drift_detected": None,
-            "reason": "🟢 OK"
+            "reason": "🟢 OK",
         }
 
         # Validate that the daily drift report contains the expected keys and structure
@@ -251,7 +252,9 @@ class AstroRetrainingPolicy:
         features_drift_report = list(daily_drift["features_drift"].keys())
         features_drift = ["drift_ratio", "drifted_features_count", "total_features_count", "drifted_features"]
         if not all(feature in features_drift_report for feature in features_drift):
-            raise ValueError("Some expected features are missing in the 'features_drift' section of the daily drift report!")
+            raise ValueError(
+                "Some expected features are missing in the 'features_drift' section of the daily drift report!"
+            )
 
         # Populate the drift report with the relevant information from the daily drift report
         drift_report["drift_ratio"] = daily_drift["features_drift"]["drift_ratio"]
@@ -261,7 +264,9 @@ class AstroRetrainingPolicy:
 
         # Validate that the 'prediction_drift' section contains the expected key
         if "prediction_drift_detected" not in daily_drift["prediction_drift"]:
-            raise ValueError("Some expected features are missing in the 'prediction_drift' section of the daily drift report!")
+            raise ValueError(
+                "Some expected features are missing in the 'prediction_drift' section of the daily drift report!"
+            )
         drift_report["prediction_drift_detected"] = daily_drift["prediction_drift"]["prediction_drift_detected"]
 
         # Validate that the 'true_target_drift' section contains the expected key
@@ -274,23 +279,23 @@ class AstroRetrainingPolicy:
             drift_report["reason"] = (
                 "🔴 Feature drift detected: "
                 f"{drift_report['drifted_features_count']}/{drift_report['total_features_count']}"
-                f" features drifted ({drift_report['drift_ratio']*100:.2f}% >= {self.max_drift_ratio*100:.2f}%)" 
+                f" features drifted ({drift_report['drift_ratio']*100:.2f}% >= {self.max_drift_ratio*100:.2f}%)"
                 " -> TRIGGERED"
             )
         # If the drift ratio is within the acceptable range, provide a warning reason
         if drift_report["triggered"]:
             logger.warning(
-                "The batch has triggered a feature drift with a drift ratio of %.2f%%.", 
-                drift_report["drift_ratio"] * 100
+                "The batch has triggered a feature drift with a drift ratio of %.2f%%.",
+                drift_report["drift_ratio"] * 100,
             )
 
         return drift_report
 
     def _check_cooldown(
-            self,
-            daily_report: dict,
-            past_report: dict[str, dict[str, Any]],
-        ) -> dict[str, Any]:
+        self,
+        daily_report: dict,
+        past_report: dict[str, dict[str, Any]],
+    ) -> dict[str, Any]:
         """
         Check if the retraining policy is currently in a cooldown period based on the daily report and past report.
 
@@ -305,10 +310,7 @@ class AstroRetrainingPolicy:
             ValueError: If the daily report or past report are not structured correctly.
         """
 
-        validate_type(
-            daily_report=(daily_report, dict),
-            past_report=(past_report, dict)
-        )
+        validate_type(daily_report=(daily_report, dict), past_report=(past_report, dict))
 
         # Check if the daily report contain only one key and extract the file name
         if len(daily_report.keys()) != 1:
@@ -318,10 +320,10 @@ class AstroRetrainingPolicy:
         # initialize cooldown setup
         cooldown_report: dict[str, Any] = {
             "in_cooldown": False,
-            "batches_since_last_retraining": None,  
+            "batches_since_last_retraining": None,
             "remaining_cooldown_batches": 0,
             "last_retraining_batch": None,
-            "reason": "🟢 Cooldown inactive"
+            "reason": "🟢 Cooldown inactive",
         }
 
         if past_report:
@@ -348,10 +350,12 @@ class AstroRetrainingPolicy:
 
             # If there was no retraining trigger yesterday, but we are still in cooldown
             if past_report[last_day]["cooldown"]["remaining_cooldown_batches"] > 0:
-                cooldown_report["batches_since_last_retraining"] = \
-                    int(past_report[last_day]["cooldown"]["batches_since_last_retraining"] + 1)
-                cooldown_report["remaining_cooldown_batches"] = \
-                    int(past_report[last_day]["cooldown"]["remaining_cooldown_batches"] - 1)
+                cooldown_report["batches_since_last_retraining"] = int(
+                    past_report[last_day]["cooldown"]["batches_since_last_retraining"] + 1
+                )
+                cooldown_report["remaining_cooldown_batches"] = int(
+                    past_report[last_day]["cooldown"]["remaining_cooldown_batches"] - 1
+                )
                 cooldown_report["last_retraining_batch"] = past_report[last_day]["cooldown"]["last_retraining_batch"]
                 # If the remaining cooldown batches is zero, the cooldown has ended
                 if cooldown_report["remaining_cooldown_batches"] > 0:
@@ -360,21 +364,25 @@ class AstroRetrainingPolicy:
                 return cooldown_report
             else:
                 if past_report[last_day]["cooldown"]["last_retraining_batch"] is not None:
-                    cooldown_report["batches_since_last_retraining"] = \
-                        int(past_report[last_day]["cooldown"]["batches_since_last_retraining"] + 1)
-                    cooldown_report["last_retraining_batch"] = past_report[last_day]["cooldown"]["last_retraining_batch"]
-                cooldown_report["remaining_cooldown_batches"] = \
-                    past_report[last_day]["cooldown"]["remaining_cooldown_batches"]
+                    cooldown_report["batches_since_last_retraining"] = int(
+                        past_report[last_day]["cooldown"]["batches_since_last_retraining"] + 1
+                    )
+                    cooldown_report["last_retraining_batch"] = past_report[last_day]["cooldown"][
+                        "last_retraining_batch"
+                    ]
+                cooldown_report["remaining_cooldown_batches"] = past_report[last_day]["cooldown"][
+                    "remaining_cooldown_batches"
+                ]
                 return cooldown_report
         else:
             return cooldown_report
 
     def _synthesize_decision(
-            self,
-            daily_performance_report: dict[str, Any],
-            daily_drift_report: dict[str, Any],
-            daily_cooldown_report: dict[str, Any],
-        ) -> dict[str, Any]:
+        self,
+        daily_performance_report: dict[str, Any],
+        daily_drift_report: dict[str, Any],
+        daily_cooldown_report: dict[str, Any],
+    ) -> dict[str, Any]:
         """
         Synthesize the retraining decision based on the daily performance, drift, and cooldown reports.
 
@@ -385,7 +393,7 @@ class AstroRetrainingPolicy:
 
         Returns:
             dict[str, Any]: The synthesized decision report indicating whether retraining is triggered and the reasons.
-        
+
         Raises:
             ValueError: If any of the input reports are not structured correctly.
         """
@@ -401,7 +409,7 @@ class AstroRetrainingPolicy:
             "retraining": False,
             "action": "NO_ACTION",
             "primary_trigger": None,
-            "reason": "🟢 All systems normal"
+            "reason": "🟢 All systems normal",
         }
 
         # Check if the retraining policy is currently in a cooldown period
@@ -446,14 +454,13 @@ class AstroRetrainingPolicy:
                 else:
                     return decision_report
 
-
     def evaluate(
-            self,
-            name_file: str,
-            daily_drift: dict[str, dict[str, Any]],
-            daily_performance: dict[str, dict[str, dict[str, Any]]],
-            past_report: dict[str, dict[str, dict[str, Any]]],
-        ) -> dict[str, dict[str, Any]]:
+        self,
+        name_file: str,
+        daily_drift: dict[str, dict[str, Any]],
+        daily_performance: dict[str, dict[str, dict[str, Any]]],
+        past_report: dict[str, dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
         """
         Evaluate the retraining policy based on the past report, current batch, and drift/performance detectors.
 
@@ -464,9 +471,9 @@ class AstroRetrainingPolicy:
             past_report (dict[str, dict[str, dict[str, Any]]]): The past report containing previous evaluation results.
 
         Returns:
-            dict[str, dict[str, Any]]: The daily report containing performance, drift, cooldown, 
+            dict[str, dict[str, Any]]: The daily report containing performance, drift, cooldown,
                                        and decision information for the current batch.
-        
+
         Raises:
             ValueError: If the daily performance or drift reports are not structured correctly.
 
@@ -484,28 +491,25 @@ class AstroRetrainingPolicy:
 
         # Initialize the daily report dictionary
         daily_report: dict[str, dict[str, dict]] = {}
-        daily_report[f'{name_file}'] = {}
+        daily_report[f"{name_file}"] = {}
 
         # DRIFT
         daily_drift_report = self._evaluate_drift_triggers(
             daily_drift=daily_drift,
         )
-        daily_report[name_file]['drift'] = daily_drift_report
+        daily_report[name_file]["drift"] = daily_drift_report
 
         # PERFORMANCE
         daily_performance_report = self._evaluate_performance_triggers(
             daily_performance=daily_performance,
             past_report=past_report,
         )
-        daily_report[name_file]['performance'] = daily_performance_report
+        daily_report[name_file]["performance"] = daily_performance_report
 
         # COOLDOWN: Check if the retraining policy is currently in a cooldown period.
-        daily_check_cooldown = self._check_cooldown(
-            daily_report=daily_report,
-            past_report=past_report
-        )
+        daily_check_cooldown = self._check_cooldown(daily_report=daily_report, past_report=past_report)
 
-        # SYNTHESIZE DECISION: 
+        # SYNTHESIZE DECISION:
         # Synthesize the retraining decision based on the daily performance, drift, and cooldown reports.
         daily_synthesize_decision = self._synthesize_decision(
             daily_performance_report=daily_performance_report,
@@ -522,7 +526,3 @@ class AstroRetrainingPolicy:
         }
 
         return past_report
-
-        
-
-
