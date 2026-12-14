@@ -1,5 +1,8 @@
 import json
-from unittest.mock import MagicMock, patch
+import math
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
@@ -11,420 +14,476 @@ from src.data.holdout_split_data import SplitProductionSimulation, TimeBasedSpli
 
 @pytest.fixture
 def dummy_dataset():
+    """
+    Dummy dataset fixture for testing.
+    """
     return pd.DataFrame(
         {
-            "feature_1": [1, 2, 3, 4],
-            "feature_2": [5, 6, 7, 8],
-            "class": [0, 1, 1, 9],
-            "MJD": [10.1, 10.3, 10.2, 10.0],
+            "feature_1": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+            "feature_2": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+            "class": [0, 1, 2, 1, 2, 1, 0, 0, 2, 1],
+            "MJD": [1.0, 1.3, 1.1, 1.5, 1.4, 1.7, 1.8, 1.10, 1.12, 1.19],
         }
     )
 
 
 @pytest.fixture
-def mock_config():
-    config = MagicMock(spec=SplitHoldoutConfig)
-    config.ref_col = "MJD"
-    config.holdout_split = 0.5
-    return config
+def split_holdout_config():
+    return SplitHoldoutConfig(daily_split_batch_size=3, holdout_split=0.5, ref_col="MJD")
 
 
 class TestTimeBasedSplitterInit:
-    def test_valid_configs_creates_instance(self):
-        splitdata_config = MagicMock(spec=SplitHoldoutConfig)
-        splitter = TimeBasedSplitter(splitdata_config)
-
-        assert splitter.splitdata_config is splitdata_config
-
-    def test_invalid_split_config_raises_typeerror(self):
+    def test_split_holdout_config_init_raises_typeerror(self):
+        """
+        Test that initializing TimeBasedSplitter with an invalid type for split_data_config raises a TypeError.
+        """
         with pytest.raises(TypeError):
-            TimeBasedSplitter("unknow_type")
+            TimeBasedSplitter(split_data_config="unknown_type")
+
+    def test_init_without_config_uses_default_loader(self, monkeypatch, split_holdout_config):
+        """
+        Test that initializing TimeBasedSplitter without providing a SplitHoldoutConfig uses the default configuration.
+        """
+        monkeypatch.setattr(
+            "src.data.holdout_split_data.load_split_holdout_config",
+            lambda: split_holdout_config,
+        )
+        splitter = TimeBasedSplitter()
+
+        assert isinstance(splitter.split_data_config, SplitHoldoutConfig)
+        assert splitter.split_data_config is split_holdout_config
+
+    def test_init_with_valid_config(self, split_holdout_config):
+        """
+        Test that initializing TimeBasedSplitter with a valid SplitHoldoutConfig works correctly.
+        """
+        splitter = TimeBasedSplitter(split_holdout_config)
+
+        assert isinstance(splitter.split_data_config, SplitHoldoutConfig)
+        assert splitter.split_data_config is split_holdout_config
 
 
 class TestTimeBasedSplitterSplit:
-    def test_missing_ref_col_raises_valueerror(self, dummy_dataset):
-        df = dummy_dataset
-        splitdata_config = MagicMock(spec=SplitHoldoutConfig)
-        splitdata_config.ref_col = "unknow"
-        splitter = TimeBasedSplitter(splitdata_config)
+    def test_split_invalid_df_type_raises_typeerror(self, split_holdout_config):
+        """
+        Test that splitting with an invalid DataFrame type raises a TypeError.
+        """
+        with pytest.raises(TypeError):
+            TimeBasedSplitter(split_holdout_config).split(df=123)
 
-        with pytest.raises(ValueError, match=f"Column '{splitdata_config.ref_col}' not found in the dataset!"):
-            splitter.split(df)
+    def test_empty_dataset_raises_valueerror(self, split_holdout_config):
+        """
+        Test that splitting an empty dataset raises a ValueError.
+        """
+        with pytest.raises(ValueError, match="The dataset is empty"):
+            TimeBasedSplitter(split_holdout_config).split(df=pd.DataFrame(columns=["MJD", "feature_1"]))
 
-    def test_holdout_split_zero_or_below_raises_valueerror(self, dummy_dataset):
-        df = dummy_dataset
-        splitdata_config = MagicMock(spec=SplitHoldoutConfig)
-        splitdata_config.ref_col = "MJD"
-        splitdata_config.holdout_split = 0.0
-        splitter = TimeBasedSplitter(splitdata_config)
+    def test_incorrect_reference_column_raises_valueerror(self, split_holdout_config, dummy_dataset):
+        """
+        Test that splitting with an incorrect reference column raises a ValueError.
+        """
+        split_holdout_config_err = replace(split_holdout_config, ref_col="err_col")
+        with pytest.raises(ValueError, match="Column 'err_col' not found in the dataset"):
+            TimeBasedSplitter(split_holdout_config_err).split(df=dummy_dataset)
 
-        with pytest.raises(ValueError, match="The holdout fraction"):
-            splitter.split(df)
+    @pytest.mark.parametrize("bad_value", [0.0, 1.0, 1.1, -0.1])
+    def test_fraction_out_of_range_raises_valueerror(self, bad_value, split_holdout_config, dummy_dataset):
+        """
+        Test that splitting with a holdout fraction outside the range (0,1) raises a ValueError.
+        """
+        split_holdout_config_err = replace(split_holdout_config, holdout_split=bad_value)
+        with pytest.raises(ValueError, match="The holdout fraction must be between"):
+            TimeBasedSplitter(split_holdout_config_err).split(df=dummy_dataset)
 
-    def test_holdout_split_above_one_raises_valueerror(self, dummy_dataset):
-        df = dummy_dataset
-        splitdata_config = MagicMock(spec=SplitHoldoutConfig)
-        splitdata_config.ref_col = "MJD"
-        splitdata_config.holdout_split = 1.1
-        splitter = TimeBasedSplitter(splitdata_config)
+    def test_zero_length_holdout_raises_valueerror(self, split_holdout_config, dummy_dataset):
+        """
+        Test that splitting with a zero-length holdout raises a ValueError.
+        """
+        split_holdout_config_err = replace(split_holdout_config, holdout_split=0.01)
+        with pytest.raises(ValueError, match="Production dataset length is zero"):
+            TimeBasedSplitter(split_holdout_config_err).split(df=dummy_dataset)
 
-        with pytest.raises(ValueError, match="The holdout fraction"):
-            splitter.split(df)
+    def test_success_split(self, split_holdout_config, dummy_dataset):
+        """
+        Test successful split of the dataset.
+        """
+        train_dataset, production_dataset, train_metadata, production_metadata = TimeBasedSplitter(
+            split_holdout_config
+        ).split(df=dummy_dataset)
 
-    def test_zero_length_holdout_raises_valueerror(self, dummy_dataset):
-        df = dummy_dataset
-        splitdata_config = MagicMock(spec=SplitHoldoutConfig)
-        splitdata_config.ref_col = "MJD"
-        splitdata_config.holdout_split = 0.0001
-        splitter = TimeBasedSplitter(splitdata_config)
+        assert not train_dataset.empty and not production_dataset.empty
 
-        with pytest.raises(ValueError, match="Production dataset length is zero!"):
-            splitter.split(df)
+        assert len(train_dataset) + len(production_dataset) == len(dummy_dataset)
+        assert len(production_dataset) == int(len(dummy_dataset) * split_holdout_config.holdout_split)
 
-    def test_split_is_time_ordered(self, dummy_dataset, mock_config):
-        df = dummy_dataset
-        splitdata_config = mock_config
-        splitter = TimeBasedSplitter(splitdata_config)
-        df_train, df_holdout, _ = splitter.split(df)
+        assert train_dataset["MJD"].iloc[-1] <= production_dataset["MJD"].iloc[0]
+        assert dummy_dataset.columns.equals(train_dataset.columns) and dummy_dataset.columns.equals(
+            production_dataset.columns
+        )
 
-        assert df_train["MJD"].is_monotonic_increasing
-        assert df_holdout["MJD"].is_monotonic_increasing
-        assert df_train["MJD"].iloc[-1] <= df_holdout["MJD"].iloc[0]
+        assert train_dataset["MJD"].is_monotonic_increasing
+        assert production_dataset["MJD"].is_monotonic_increasing
 
-    def test_metadata_contains_expected_keys(self, dummy_dataset, mock_config):
-        df = dummy_dataset
-        splitdata_config = mock_config
-        splitter = TimeBasedSplitter(splitdata_config)
-        _, _, metadata = splitter.split(df)
+        assert set(train_dataset.index).isdisjoint(set(production_dataset.index))
 
-        expected_keys = {
-            "split_prod_ratio",
-            "n_train",
-            "n_prod",
-            "train_mjd_min",
-            "train_mjd_max",
-            "prod_mjd_min",
-            "prod_mjd_max",
-        }
+        assert train_metadata["train_mjd_max"] <= production_metadata["prod_mjd_min"]
 
-        assert expected_keys.issubset(metadata.keys())
+        assert train_metadata["num_records"] == len(train_dataset)
+        assert train_metadata["train_mjd_max"] == train_dataset["MJD"].max()
+        assert train_metadata["train_mjd_min"] == train_dataset["MJD"].min()
+        assert train_metadata["train_mjd_min"] == dummy_dataset["MJD"].min()
+        assert train_metadata["split_method"] == f"time_based_{split_holdout_config.ref_col}"
 
-    def test_metadata_min_max_values_are_correct(self, dummy_dataset, mock_config):
-        df = dummy_dataset
-        splitdata_config = mock_config
-        splitter = TimeBasedSplitter(splitdata_config)
-        df_train, df_holdout, metadata = splitter.split(df)
-
-        assert metadata["train_mjd_max"] <= metadata["prod_mjd_min"]
-        assert metadata["n_train"] == len(df_train)
-        assert metadata["n_prod"] == len(df_holdout)
-
-    def test_train_and_prod_do_not_overlap(self, dummy_dataset, mock_config):
-        df = dummy_dataset
-        splitdata_config = mock_config
-        splitter = TimeBasedSplitter(splitdata_config)
-        df_train, df_holdout, _ = splitter.split(df)
-
-        assert set(df_train["MJD"]).isdisjoint(set(df_holdout["MJD"]))
+        assert production_metadata["num_records"] == len(production_dataset)
+        assert production_metadata["prod_mjd_max"] == production_dataset["MJD"].max()
+        assert production_metadata["prod_mjd_min"] == production_dataset["MJD"].min()
+        assert production_metadata["prod_mjd_max"] == dummy_dataset["MJD"].max()
 
 
 class TestSplitProductionSimulationInit:
-    def test_valid_sim_configs_creates_instance(self):
-        datapath_config = MagicMock(spec=DataPathConfig)
-        splitdata_config = MagicMock(spec=SplitHoldoutConfig)
+    @pytest.mark.parametrize(
+        "param_name, bad_value",
+        [
+            ("data_path_config", 123),
+            ("split_config", "unknown_type"),
+        ],
+    )
+    def test_split_prod_init_raises_typeerror(self, param_name, bad_value):
+        """
+        Test that initializing SplitProductionSimulation with incorrect types raises TypeError.
+        """
+        kwargs = {
+            "data_path_config": MagicMock(spec=DataPathConfig),
+            "split_config": MagicMock(spec=SplitHoldoutConfig),
+        }
 
-        split = SplitProductionSimulation(datapath_config, splitdata_config)
-
-        assert split.datapath_config is datapath_config
-        assert isinstance(split.splitter, TimeBasedSplitter)
-        assert split.splitter.splitdata_config is splitdata_config
-
-    def test_invalid_sim_datapath_config_raises_typeerror(self):
-        datapath_config = "unknown_type"
-        split_config = MagicMock(spec=SplitHoldoutConfig)
-
-        with pytest.raises(TypeError):
-            SplitProductionSimulation(datapath_config, split_config)
-
-    def test_invalid_sim_split_config_raises_typeerror(self):
-        datapath_config = MagicMock(spec=DataPathConfig)
-        split_config = "unknown_type"
+        kwargs[param_name] = bad_value
 
         with pytest.raises(TypeError):
-            SplitProductionSimulation(datapath_config, split_config)
+            SplitProductionSimulation(**kwargs)
+
+    def test_init_without_configs_uses_default_loader(self, monkeypatch, split_holdout_config):
+        """
+        Test that initializing SplitProductionSimulation without configs uses the default loader.
+        """
+        monkeypatch.setattr(
+            "src.data.holdout_split_data.load_split_holdout_config",
+            lambda: split_holdout_config,
+        )
+
+        prod_sim = SplitProductionSimulation()
+
+        assert isinstance(prod_sim.data_path_config, DataPathConfig)
+        assert isinstance(prod_sim.splitter, TimeBasedSplitter)
+        assert isinstance(prod_sim.splitter.split_data_config, SplitHoldoutConfig)
+        assert prod_sim.splitter.split_data_config is split_holdout_config
+
+    def test_success_init(self, split_holdout_config):
+        """
+        Test that initializing SplitProductionSimulation with valid configs works correctly.
+        """
+        data_path = MagicMock(spec=DataPathConfig)
+
+        prod_sim = SplitProductionSimulation(data_path, split_holdout_config)
+
+        assert isinstance(prod_sim.data_path_config, DataPathConfig)
+        assert isinstance(prod_sim.splitter, TimeBasedSplitter)
+        assert isinstance(prod_sim.splitter.split_data_config, SplitHoldoutConfig)
+        assert prod_sim.splitter.split_data_config is split_holdout_config
+        assert prod_sim.data_path_config is data_path
 
 
 class TestSplitProductionSimulationLoadDataset:
-    def test_missing_raw_dataset_raises_filenotfounderror(self, tmp_path):
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.raw_data_path = tmp_path / "raw_dataset.csv"
-        split_config = MagicMock(spec=SplitHoldoutConfig)
+    def test_raw_path_filenotfounderror(self, tmp_path, split_holdout_config):
+        """
+        Test that loading a non-existent file raises a FileNotFoundError.
+        """
+        path = tmp_path / "raw_data.csv"
+        data_path = DataPathConfig(raw_data_path=path)
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
+        prod_splitter = SplitProductionSimulation(data_path, split_holdout_config)
 
-        with pytest.raises(FileNotFoundError, match="Raw dataset file not found on disk."):
-            sim._load_dataset()
+        with pytest.raises(FileNotFoundError, match="Raw dataset file not found on disk"):
+            prod_splitter._load_dataset()
 
-    def test_raw_data_path_is_directory_raises_valueerror(self, tmp_path):
-        dir_path = tmp_path / "raw_dir"
-        dir_path.mkdir()
+    def test_csv_file_load_valueerror(self, tmp_path, split_holdout_config, dummy_dataset):
+        """
+        Test that loading a non-CSV file raises a ValueError.
+        """
+        path = tmp_path / "raw_data.txt"
+        dummy_dataset.to_string(path)
+        data_path = DataPathConfig(raw_data_path=path)
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.raw_data_path = dir_path
-        split_config = MagicMock(spec=SplitHoldoutConfig)
+        prod_splitter = SplitProductionSimulation(data_path, split_holdout_config)
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
+        with pytest.raises(ValueError, match="must be in '.csv' format"):
+            prod_splitter._load_dataset()
 
-        with pytest.raises(ValueError, match="Expected a file, but received"):
-            sim._load_dataset()
+    def test_load_dataset_success(self, tmp_path, split_holdout_config, dummy_dataset):
+        """
+        Test that loading a valid CSV file works correctly.
+        """
+        path = tmp_path / "raw_data.csv"
+        dummy_dataset.to_csv(path, index=False)
 
-    def test_loads_dataset_from_csv(self, tmp_path, dummy_dataset):
-        df = dummy_dataset
+        data_path = DataPathConfig(raw_data_path=path)
 
-        raw_dataset = tmp_path / "raw_dataset.csv"
-        df.to_csv(raw_dataset, index=False)
+        prod_splitter = SplitProductionSimulation(data_path, split_holdout_config)
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.raw_data_path = raw_dataset
-        split_config = MagicMock(spec=SplitHoldoutConfig)
+        df = prod_splitter._load_dataset()
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
-
-        df_load = sim._load_dataset()
-
-        pd.testing.assert_frame_equal(df_load, df)
+        pd.testing.assert_frame_equal(df, dummy_dataset)
 
 
 class TestSplitProductionSimulationSave:
-    def test_invalid_save_train_dataframe_raises_typeerror(self):
-        df_train = pd.Series([1, 2, 3], name="feature_1")
-        df_prod = pd.DataFrame({"feature_1": [1, 2, 3]})
-        metadata = dict({"a": 1})
+    @pytest.mark.parametrize(
+        "param_name, bad_value",
+        [
+            ("df_train", 123),
+            ("df_prod", pd.Series(1)),
+            ("interim_metadata", [1, 2, 3]),
+            ("holdout_metadata", "unknown"),
+        ],
+    )
+    def test_split_prod_save_raises_typeerror(self, param_name, bad_value):
+        """
+        Test that the _save method raises TypeError when provided with incorrect types for its parameters.
+        """
+        kwargs = {
+            "df_train": MagicMock(spec=pd.DataFrame),
+            "df_prod": MagicMock(spec=pd.DataFrame),
+            "interim_metadata": MagicMock(spec=dict),
+            "holdout_metadata": MagicMock(spec=dict),
+        }
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        split_config = MagicMock(spec=SplitHoldoutConfig)
+        kwargs[param_name] = bad_value
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
+        with pytest.raises(TypeError):
+            SplitProductionSimulation(
+                data_path_config=MagicMock(spec=DataPathConfig),
+                split_config=MagicMock(spec=SplitHoldoutConfig),
+            )._save(**kwargs)
 
-        with pytest.raises(TypeError, match="Series"):
-            sim._save(df_train, df_prod, metadata)
+    def test_save_success(self, tmp_path, split_holdout_config, dummy_dataset):
+        """
+        Test that the _save method correctly saves the training and production datasets along with their metadata.
+        """
+        data_path_config = MagicMock(spec=DataPathConfig)
 
-    def test_invalid_save_prod_dataframe_raises_typeerror(self):
-        df_train = pd.DataFrame({"feature_1": [1, 2, 3]})
-        df_prod = pd.Series([1, 2, 3], name="feature_1")
-        metadata = dict({"a": 1})
+        data_path_config.split_training_path = tmp_path / "interim" / "train.csv"
+        data_path_config.split_interim_metadata_path = tmp_path / "interim" / "train_metadata.json"
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        split_config = MagicMock(spec=SplitHoldoutConfig)
+        data_path_config.split_production_path = tmp_path / "production" / "production.csv"
+        data_path_config.split_production_metadata_path = tmp_path / "production" / "production_metadata.json"
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
+        df_train = dummy_dataset.iloc[:5]
+        df_prod = dummy_dataset.iloc[5:]
 
-        with pytest.raises(TypeError, match="Series"):
-            sim._save(df_train, df_prod, metadata)
+        train_metadata: dict = {
+            "num_records": len(df_train),
+            "training_path": f"{data_path_config.split_training_path}",
+        }
 
-    def test_invalid_save_metadata_dict_raises_typeerror(self):
-        df_train = pd.DataFrame({"feature_1": [1, 2, 3]})
-        df_prod = pd.DataFrame({"feature_1": [1, 2, 3]})
-        metadata = list({"a": 1})
+        production_metadata: dict = {
+            "num_records": len(df_prod),
+            "production_path": f"{data_path_config.split_production_path}",
+        }
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        split_config = MagicMock(spec=SplitHoldoutConfig)
+        split_prod = SplitProductionSimulation(
+            data_path_config=data_path_config,
+            split_config=split_holdout_config,
+        )
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
+        split_prod._save(df_train, df_prod, train_metadata, production_metadata)
 
-        with pytest.raises(TypeError, match="dict"):
-            sim._save(df_train, df_prod, metadata)
+        df_train_load = pd.read_csv(data_path_config.split_training_path)
+        df_prod_load = pd.read_csv(data_path_config.split_production_path)
 
-    def test_save_persists_all_outputs_correctly(self, tmp_path):
-        train_path = tmp_path / "training_dataset.csv"
-        prod_path = tmp_path / "holdout_dataset.csv"
-        metadata_path = tmp_path / "metadata.json"
+        with open(data_path_config.split_interim_metadata_path, mode="r", encoding="utf-8") as file:
+            train_metadata_load = json.load(file)
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.split_training_path = train_path
-        datapath_config.split_production_path = prod_path
-        datapath_config.split_metadata_path = metadata_path
-        split_config = MagicMock(spec=SplitHoldoutConfig)
+        with open(data_path_config.split_production_metadata_path, mode="r", encoding="utf-8") as file:
+            production_metadata_load = json.load(file)
 
-        df_train = pd.DataFrame({"feature_1": [1, 2, 3]})
-        df_prod = pd.DataFrame({"feature_1": [1, 2, 3]})
-        metadata = dict({"a": 1})
+        pd.testing.assert_frame_equal(df_train_load, df_train.reset_index(drop=True))
+        pd.testing.assert_frame_equal(df_prod_load, df_prod.reset_index(drop=True))
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
+        assert train_metadata_load == train_metadata
+        assert production_metadata_load == production_metadata
 
-        sim._save(df_train, df_prod, metadata)
 
-        df_train_read = pd.read_csv(train_path)
-        df_prod_read = pd.read_csv(prod_path)
-        with open(metadata_path, "r", encoding="utf-8") as file:
-            metadata_read = json.load(file)
+class TestSplitProductionSimulationSaveDailyBatches:
+    def test_split_prod_save_daily_batches_raises_typeerror(self):
+        """
+        Test that _save_daily_batches raises TypeError when df_prod is not a pandas DataFrame.
+        """
+        with pytest.raises(TypeError):
+            SplitProductionSimulation(
+                data_path_config=MagicMock(spec=DataPathConfig),
+                split_config=MagicMock(spec=SplitHoldoutConfig),
+            )._save_daily_batches(df_prod="string")
 
-        pd.testing.assert_frame_equal(df_train_read, df_train)
-        pd.testing.assert_frame_equal(df_prod_read, df_prod)
-        assert metadata_read == metadata
+    def test_split_prod_save_daily_batches_success(self, tmp_path, dummy_dataset, split_holdout_config):
+        """
+        Test that _save_daily_batches splits the production dataset into daily CSV chunks and writes metadata.
+        """
+        data_path_config = MagicMock(spec=DataPathConfig)
+        data_path_config.split_daily_batches_metadata_path = tmp_path / "production" / "metadata_production.json"
+        data_path_config.split_daily_batches_path = tmp_path / "production"
 
-    def test_save_creates_parent_directory_if_not_exists(self, tmp_path):
-        save_dir = tmp_path / "interim"
+        split_prod = SplitProductionSimulation(
+            data_path_config=data_path_config,
+            split_config=split_holdout_config,
+        )
+        split_prod._save_daily_batches(dummy_dataset)
 
-        train_path = save_dir / "training_dataset.csv"
-        prod_path = save_dir / "holdout_dataset.csv"
-        metadata_path = save_dir / "metadata.json"
+        with open(data_path_config.split_daily_batches_metadata_path, mode="r", encoding="utf-8") as file:
+            metadata_production_load = json.load(file)
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.split_training_path = train_path
-        datapath_config.split_production_path = prod_path
-        datapath_config.split_metadata_path = metadata_path
+        number_file = math.ceil(len(dummy_dataset) / split_holdout_config.daily_split_batch_size)
+        dummy_dataset_concat = pd.concat(
+            pd.read_csv(data_path_config.split_daily_batches_path / f"{batch_path}")
+            for batch_path in metadata_production_load["path_batch_files"]
+        )
 
-        split_config = MagicMock(spec=SplitHoldoutConfig)
-
-        df_train = pd.DataFrame({"feature_1": [1, 2, 3]})
-        df_prod = pd.DataFrame({"feature_1": [1, 2, 3]})
-        metadata = dict({"a": 1})
-
-        sim = SplitProductionSimulation(datapath_config, split_config)
-
-        assert not save_dir.exists()
-
-        sim._save(df_train, df_prod, metadata)
-
-        assert save_dir.exists()
-        assert save_dir.is_dir()
+        assert metadata_production_load["number_file"] == number_file
+        assert metadata_production_load["number_datapoint_per_file"] == split_holdout_config.daily_split_batch_size
+        pd.testing.assert_frame_equal(
+            dummy_dataset,
+            dummy_dataset_concat.reset_index(drop=True),
+        )
+        assert len(list(data_path_config.split_daily_batches_path.glob("day_*.csv"))) == number_file
 
 
 class TestSplitProductionSimulationExecute:
-    def test_execute_returns_training_dataframe(self, tmp_path, dummy_dataset):
-        raw_data_path = tmp_path / "raw_dataset.csv"
-        train_path = tmp_path / "training_dataset.csv"
-        prod_path = tmp_path / "holdout_dataset.csv"
-        metadata_path = tmp_path / "metadata.json"
+    def test_execute_returns_training_dataframe(self, tmp_path, dummy_dataset, split_holdout_config):
+        """
+        Test that execute() orchestrates loading, splitting, saving datasets, metadata, and daily batches.
+        """
+        data_path_config = MagicMock(spec=DataPathConfig)
 
-        df = dummy_dataset
-        df.to_csv(raw_data_path, index=False)
+        data_path_config.raw_data_path = tmp_path / "raw_dataset" / "raw_dataset.csv"
+        Path(data_path_config.raw_data_path).parent.mkdir(parents=True, exist_ok=True)
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.raw_data_path = raw_data_path
-        datapath_config.split_training_path = train_path
-        datapath_config.split_production_path = prod_path
-        datapath_config.split_metadata_path = metadata_path
+        data_path_config.split_training_path = tmp_path / "interim" / "training.csv"
+        data_path_config.split_interim_metadata_path = tmp_path / "interim" / "training_metadata.json"
 
-        split_config = MagicMock(spec=SplitHoldoutConfig)
-        split_config.ref_col = "MJD"
-        split_config.holdout_split = 0.5
+        data_path_config.split_production_path = tmp_path / "production" / "production_dataset.csv"
+        data_path_config.split_production_metadata_path = tmp_path / "production" / "production_metadata.json"
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
+        data_path_config.split_daily_batches_path = tmp_path / "production" / "daily_batches"
+        data_path_config.split_daily_batches_metadata_path = (
+            data_path_config.split_daily_batches_path / "metadata_batch_production.json"
+        )
 
-        df_train = sim.execute()
+        dummy_dataset.to_csv(data_path_config.raw_data_path, index=False)
 
-        assert set(df_train.index).issubset(set(df.index))
-        assert isinstance(df_train, pd.DataFrame)
-        assert len(df_train) == len(df) - int(len(df) * split_config.holdout_split)
+        split_prod = SplitProductionSimulation(
+            data_path_config=data_path_config,
+            split_config=split_holdout_config,
+        )
 
-        assert train_path.exists()
-        assert prod_path.exists()
-        assert metadata_path.exists()
+        df_train_returned = split_prod.execute()
 
-        saved_train = pd.read_csv(train_path)
+        train_record_number = int(len(dummy_dataset) * (1 - split_holdout_config.holdout_split))
+        train_dataset_config = dummy_dataset.sort_values(by="MJD", ascending=True).iloc[:train_record_number]
+        production_dataset_config = dummy_dataset.sort_values(by="MJD", ascending=True).iloc[train_record_number:]
 
-        pd.testing.assert_frame_equal(saved_train.reset_index(drop=True), df_train.reset_index(drop=True))
+        assert isinstance(df_train_returned, pd.DataFrame)
+        pd.testing.assert_frame_equal(
+            df_train_returned.reset_index(drop=True),
+            train_dataset_config.reset_index(drop=True),
+        )
 
-    def test_execute_propagates_load_dataset_error(self, tmp_path):
-        raw_data_path = tmp_path / "raw_dataset.csv"
+        df_train_load = pd.read_csv(data_path_config.split_training_path)
+        with open(data_path_config.split_interim_metadata_path, "r", encoding="utf-8") as file:
+            interim_metadata_load = json.load(file)
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.raw_data_path = raw_data_path
-        split_config = MagicMock(spec=SplitHoldoutConfig)
+        df_production_load = pd.read_csv(data_path_config.split_production_path)
+        with open(data_path_config.split_production_metadata_path, "r", encoding="utf-8") as file:
+            production_metadata_load = json.load(file)
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
+        with open(data_path_config.split_daily_batches_metadata_path, "r", encoding="utf-8") as file:
+            production_batch_metadata_load = json.load(file)
+
+        pd.testing.assert_frame_equal(
+            df_train_load.reset_index(drop=True),
+            train_dataset_config.reset_index(drop=True),
+        )
+        pd.testing.assert_frame_equal(
+            df_production_load.reset_index(drop=True),
+            production_dataset_config.reset_index(drop=True),
+        )
+
+        assert interim_metadata_load["num_records"] == len(train_dataset_config)
+        assert interim_metadata_load["raw_path"] == str(data_path_config.raw_data_path)
+        assert interim_metadata_load["training_path"] == str(data_path_config.split_training_path)
+        assert interim_metadata_load["train_mjd_min"] == train_dataset_config["MJD"].iloc[0]
+        assert interim_metadata_load["train_mjd_max"] == train_dataset_config["MJD"].iloc[-1]
+
+        assert production_metadata_load["num_records"] == len(production_dataset_config)
+        assert production_metadata_load["production_path"] == str(data_path_config.split_production_path)
+        assert production_metadata_load["prod_mjd_min"] == production_dataset_config["MJD"].iloc[0]
+        assert production_metadata_load["prod_mjd_max"] == production_dataset_config["MJD"].iloc[-1]
+
+        assert production_batch_metadata_load["number_file"] == len(
+            list(data_path_config.split_daily_batches_path.glob("day_*.csv"))
+        )
+        assert (
+            production_batch_metadata_load["number_datapoint_per_file"] == split_holdout_config.daily_split_batch_size
+        )
+
+    def test_execute_propagates_load_error_and_does_not_save(self, tmp_path, split_holdout_config):
+        """
+        Test that execute() fails fast on missing raw data without writing partial output files.
+        """
+        data_path_config = MagicMock(spec=DataPathConfig)
+        data_path_config.raw_data_path = tmp_path / "missing_raw.csv"
+        data_path_config.split_training_path = tmp_path / "interim" / "training.csv"
+        data_path_config.split_production_path = tmp_path / "production" / "production_dataset.csv"
+
+        split_prod = SplitProductionSimulation(
+            data_path_config=data_path_config,
+            split_config=split_holdout_config,
+        )
 
         with pytest.raises(FileNotFoundError, match="Raw dataset file not found on disk"):
-            sim.execute()
+            split_prod.execute()
 
-    def test_execute_propagates_split_error(self, tmp_path, dummy_dataset):
-        raw_data_path = tmp_path / "raw_dataset.csv"
-        train_path = tmp_path / "training_dataset.csv"
-        prod_path = tmp_path / "holdout_dataset.csv"
-        metadata_path = tmp_path / "metadata.json"
+        assert not data_path_config.split_training_path.exists()
+        assert not data_path_config.split_production_path.exists()
 
-        df = dummy_dataset
-        df.to_csv(raw_data_path, index=False)
+    def test_execute_relative_to_project_root(self, tmp_path, monkeypatch, dummy_dataset, split_holdout_config):
+        """
+        Test that execute() stores project-relative paths when files are located inside PROJECT_ROOT.
+        """
+        monkeypatch.setattr("src.data.holdout_split_data.PROJECT_ROOT", tmp_path)
 
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.raw_data_path = raw_data_path
-        datapath_config.split_training_path = train_path
-        datapath_config.split_production_path = prod_path
-        datapath_config.split_metadata_path = metadata_path
+        data_path_config = MagicMock(spec=DataPathConfig)
+        data_path_config.raw_data_path = tmp_path / "data" / "raw" / "raw_dataset.csv"
+        data_path_config.raw_data_path.parent.mkdir(parents=True, exist_ok=True)
+        dummy_dataset.to_csv(data_path_config.raw_data_path, index=False)
 
-        split_config = MagicMock(spec=SplitHoldoutConfig)
-        split_config.ref_col = "MJD"
-        split_config.holdout_split = 0.0
+        data_path_config.split_training_path = tmp_path / "data" / "interim" / "training.csv"
+        data_path_config.split_interim_metadata_path = tmp_path / "data" / "interim" / "training_metadata.json"
+        data_path_config.split_production_path = tmp_path / "data" / "production" / "production.csv"
+        data_path_config.split_production_metadata_path = tmp_path / "data" / "production" / "production_metadata.json"
+        data_path_config.split_daily_batches_path = tmp_path / "data" / "production" / "daily_batches"
+        data_path_config.split_daily_batches_metadata_path = (
+            data_path_config.split_daily_batches_path / "metadata_batch.json"
+        )
 
-        sim = SplitProductionSimulation(datapath_config, split_config)
+        split_prod = SplitProductionSimulation(
+            data_path_config=data_path_config,
+            split_config=split_holdout_config,
+        )
+        split_prod.execute()
 
-        with pytest.raises(ValueError, match="The holdout fraction must be between"):
-            sim.execute()
+        with open(data_path_config.split_interim_metadata_path, "r", encoding="utf-8") as file:
+            interim_metadata = json.load(file)
+        with open(data_path_config.split_production_metadata_path, "r", encoding="utf-8") as file:
+            production_metadata = json.load(file)
 
-    def test_execute_metadata_includes_path_keys(self, tmp_path, dummy_dataset):
-        raw_data_path = tmp_path / "raw_dataset.csv"
-        train_path = tmp_path / "training_dataset.csv"
-        prod_path = tmp_path / "holdout_dataset.csv"
-        metadata_path = tmp_path / "metadata.json"
-
-        df = dummy_dataset
-        df.to_csv(raw_data_path, index=False)
-
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.raw_data_path = raw_data_path
-        datapath_config.split_training_path = train_path
-        datapath_config.split_production_path = prod_path
-        datapath_config.split_metadata_path = metadata_path
-
-        split_config = MagicMock(spec=SplitHoldoutConfig)
-        split_config.ref_col = "MJD"
-        split_config.holdout_split = 0.5
-
-        sim = SplitProductionSimulation(datapath_config, split_config)
-
-        _ = sim.execute()
-
-        with open(metadata_path, "r", encoding="utf-8") as file:
-            metadata = json.load(file)
-
-        assert "raw_path" in metadata
-        assert "training_path" in metadata
-        assert "production_path" in metadata
-
-    @patch.object(SplitProductionSimulation, "_save")
-    def test_execute_calls_save_with_correct_arguments(self, mock_save, tmp_path, dummy_dataset):
-        raw_data_path = tmp_path / "raw_dataset.csv"
-        train_path = tmp_path / "training_dataset.csv"
-        prod_path = tmp_path / "holdout_dataset.csv"
-        metadata_path = tmp_path / "metadata.json"
-
-        df = dummy_dataset
-        df.to_csv(raw_data_path, index=False)
-
-        datapath_config = MagicMock(spec=DataPathConfig)
-        datapath_config.raw_data_path = raw_data_path
-        datapath_config.split_training_path = train_path
-        datapath_config.split_production_path = prod_path
-        datapath_config.split_metadata_path = metadata_path
-
-        split_config = MagicMock(spec=SplitHoldoutConfig)
-        split_config.ref_col = "MJD"
-        split_config.holdout_split = 0.5
-
-        sim = SplitProductionSimulation(datapath_config, split_config)
-
-        _ = sim.execute()
-
-        mock_save.assert_called_once()
-        call_args = mock_save.call_args
-        _, _, metadata_passed = call_args[0]
-
-        assert "raw_path" in metadata_passed
-        assert "training_path" in metadata_passed
-        assert "production_path" in metadata_passed
-
-
-
-###### Aggiungere i test su _save_daily_batches!!!!!!
+        assert interim_metadata["raw_path"] == "/data/raw/raw_dataset.csv"
+        assert interim_metadata["training_path"] == "/data/interim/training.csv"
+        assert production_metadata["production_path"] == "/data/production/production.csv"

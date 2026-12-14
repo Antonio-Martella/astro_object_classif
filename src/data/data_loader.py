@@ -1,7 +1,7 @@
 import logging
 from pathlib import Path
-import numpy as np
 
+import numpy as np
 import pandas as pd
 from sklearn.model_selection import GroupShuffleSplit
 
@@ -48,7 +48,8 @@ def _define_features_target(
 
     Args:
         df (pd.DataFrame): The dataset.
-        split_config (SplitTrainingConfig | None): Configuration object containing the column names for the target and group variables.
+        split_config (SplitTrainingConfig | None): Configuration object containing the column names
+            for the target and group variables.
 
     Returns:
         tuple[pd.DataFrame, pd.Series]: A tuple containing the features DataFrame and the target Series.
@@ -86,7 +87,8 @@ def _split_by_group(
     split_config: SplitTrainingConfig | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """
-    Split the dataset into training and testing sets while preserving the group structure defined by the reference column.
+    Split the dataset into training and testing sets while preserving the group structure
+    defined by the reference column.
 
     Args:
         X (pd.DataFrame): The features dataset.
@@ -144,8 +146,8 @@ def load_and_split_data(
 
     Args:
         data_path (DataPathConfig | None): Configuration object containing the path to the processed data CSV file
-        split_config (SplitTrainingConfig | None): Configuration object containing the column names for the target and group
-            variables, as well as the split parameters.
+        split_config (SplitTrainingConfig | None): Configuration object containing the column names
+            for the target and group variables, as well as the split parameters.
 
     Returns:
         tuple: A tuple containing the training and testing features DataFrames, the training and testing target

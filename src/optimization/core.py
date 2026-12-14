@@ -9,9 +9,10 @@ import pandas as pd
 from optuna.trial import FrozenTrial
 from sklearn.preprocessing import LabelEncoder
 
+from configs.optuna_config import OptunaConfigLoader
+
 # Local imports
 from configs.pipeline_loader import load_random_seed_config
-from configs.optuna_config import OptunaConfigLoader
 from src.training.cross_validation import run_cross_validation
 from src.utils.validate_type import validate_type
 
@@ -142,7 +143,7 @@ def optimize_model(
 
     Returns
     -------
-    dict: 
+    dict:
         A dictionary containing the best combination of hyperparameters found at the end of all trials.
     """
 
@@ -223,9 +224,9 @@ def optimize_model(
     logger.info(f"Number of trials {optuna_config.optuna_config['study']['n_trials']}")
     # Set up the Optuna study with the specified optimization direction, study name, and sampler.
     study = optuna.create_study(
-        direction=optuna_config.optuna_config["study"]["direction"], 
-        study_name=optuna_config.optuna_config["study"]["study_name"], 
-        sampler=sampler
+        direction=optuna_config.optuna_config["study"]["direction"],
+        study_name=optuna_config.optuna_config["study"]["study_name"],
+        sampler=sampler,
     )
 
     # Run the optimization process, which will execute the objective function for the specified number of trials.

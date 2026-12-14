@@ -1,12 +1,11 @@
+import json
 import logging
+from typing import Any
 
 import joblib
-import json
 import mlflow
 import numpy as np
 import pandas as pd
-from typing import Any
-
 from imblearn.pipeline import Pipeline as ImbPipeline
 from sklearn import set_config
 from sklearn.base import BaseEstimator, TransformerMixin
@@ -55,24 +54,22 @@ class FeaturesDrop(BaseEstimator, TransformerMixin):
 
     def __init__(self, clean_prepr_config: CleanPreprocessingConfig | None = None, verbose: bool = True) -> None:
         validate_type(
-            clean_prepr_config=(clean_prepr_config, (CleanPreprocessingConfig, type(None))), 
-            verbose=(verbose, bool)
+            clean_prepr_config=(clean_prepr_config, (CleanPreprocessingConfig, type(None))), verbose=(verbose, bool)
         )
-        self.clean_prepr_config = CleanPreprocessingConfig() if clean_prepr_config is None else clean_prepr_config
+        self.clean_prepr_config = (
+            load_cleaning_preprocessing_config() if clean_prepr_config is None else clean_prepr_config
+        )
         self.verbose = verbose
 
-    def fit(self, X: pd.DataFrame, y = None):
-        validate_type(
-            X=(X, pd.DataFrame),
-            y=(y, type(None))
-        )
+    def fit(self, X: pd.DataFrame, y=None):
+        validate_type(X=(X, pd.DataFrame), y=(y, type(None)))
         self.is_fitted_ = True
         return self
 
     def __sklearn_is_fitted__(self) -> bool:
         return True
 
-    def transform(self, X: pd.DataFrame, y = None) -> pd.DataFrame:
+    def transform(self, X: pd.DataFrame, y=None) -> pd.DataFrame:
         validate_type(
             X=(X, pd.DataFrame),
             y=(y, (pd.Series, type(None))),
@@ -82,15 +79,15 @@ class FeaturesDrop(BaseEstimator, TransformerMixin):
 
         if not all(x in X_copy.columns for x in self.clean_prepr_config.columns_to_hold):
             raise ValueError(
-                "Please note that not all columns defined in 'columns_to_hold' (configs/params.yaml)" \
+                "Please note that not all columns defined in 'columns_to_hold' (configs/params.yaml)"
                 " are present in the dataset!"
             )
 
         for column in X_copy.columns:
-            if (
-                str(column) not in list(self.clean_prepr_config.columns_to_hold) and 
-                str(column) not in ["class", "field_ID"]
-            ):
+            if str(column) not in list(self.clean_prepr_config.columns_to_hold) and str(column) not in [
+                "class",
+                "field_ID",
+            ]:
                 X_copy = X_copy.drop(labels=column, axis=1)
 
         if self.verbose:
@@ -136,24 +133,22 @@ class AnomalyHandler(BaseEstimator, TransformerMixin):
 
     def __init__(self, clean_prepr_config: CleanPreprocessingConfig | None = None, verbose: bool = True):
         validate_type(
-            clean_prepr_config=(clean_prepr_config, (CleanPreprocessingConfig, type(None))), 
-            verbose=(verbose, bool)
+            clean_prepr_config=(clean_prepr_config, (CleanPreprocessingConfig, type(None))), verbose=(verbose, bool)
         )
-        self.clean_prepr_config = CleanPreprocessingConfig() if clean_prepr_config is None else clean_prepr_config
+        self.clean_prepr_config = (
+            load_cleaning_preprocessing_config() if clean_prepr_config is None else clean_prepr_config
+        )
         self.verbose = verbose
 
-    def fit(self, X: pd.DataFrame, y = None):
-        validate_type(
-            X=(X, pd.DataFrame),
-            y=(y, type(None))
-        )
+    def fit(self, X: pd.DataFrame, y=None):
+        validate_type(X=(X, pd.DataFrame), y=(y, type(None)))
         self.is_fitted_ = True
         return self
 
     def __sklearn_is_fitted__(self) -> bool:
         return True
 
-    def transform(self, X: pd.DataFrame, y = None) -> pd.DataFrame:
+    def transform(self, X: pd.DataFrame, y=None) -> pd.DataFrame:
         validate_type(
             X=(X, pd.DataFrame),
             y=(y, type(None)),
@@ -199,7 +194,7 @@ class ProcessedDataSaver:
 
     def __init__(self, path_config: DataPathConfig | None = None, verbose: bool = True) -> None:
         validate_type(path_config=(path_config, (DataPathConfig, type(None))), verbose=(verbose, bool))
-        self.path_config = DataPathConfig if path_config is None else path_config
+        self.path_config = DataPathConfig() if path_config is None else path_config
         self.verbose = verbose
 
     def save(self, df: pd.DataFrame) -> None:
@@ -209,7 +204,7 @@ class ProcessedDataSaver:
         df_processed = df.copy()
         df_processed.to_csv(self.path_config.processed_data, index=False)
 
-        metadata = {}
+        metadata: dict[str, int | list[str]] = {}
         metadata["length_dataset"] = len(df_processed)
         metadata["columns"] = df_processed.columns.to_list()
 
@@ -224,7 +219,7 @@ class ProcessedDataSaver:
 
 
 def build_stateless_cleaning_pipeline(
-    clean_prepr_config: CleanPreprocessingConfig | None = None, 
+    clean_prepr_config: CleanPreprocessingConfig | None = None,
     verbose: bool = True,
 ) -> Pipeline:
     """
@@ -262,7 +257,7 @@ def build_stateless_cleaning_pipeline(
         Fully composed preprocessing pipeline ready for fit/transform usage.
     """
     validate_type(
-        clean_prepr_config=(clean_prepr_config, (CleanPreprocessingConfig, type(None))), 
+        clean_prepr_config=(clean_prepr_config, (CleanPreprocessingConfig, type(None))),
         verbose=(verbose, bool),
     )
     clean_prepr_config = load_cleaning_preprocessing_config() if clean_prepr_config is None else clean_prepr_config
@@ -322,7 +317,6 @@ def build_stateful_ml_pipeline(prep_config: PreprocessingConfig | None, scaler_s
     """
 
     validate_type(prep_config=(prep_config, (PreprocessingConfig, type(None))), scaler_strategy=(scaler_strategy, str))
-    prep_config = PreprocessingConfig() if prep_config is None else prep_config
 
     set_config(transform_output="pandas")
 

@@ -1,0 +1,26 @@
+server:
+  host: "0.0.0.0"
+  port: 8080
+  reload: false
+
+api:
+  band_max_value: 60.0
+  band_min_value: -10.0
+
+  redshift_max_value: 15.0
+  redshift_min_value: -1.0
+
+  int_default_value: 0
+  float_default_value: 0.0
+
+  max_length_batch_size: 1000
+  min_length_batch_size: 1
+
+  json_schema_extra:
+    example:
+      u: 22.67751
+      g: 24.06153
+      r: 22.13861
+      i: 20.92139
+      z: 20.1441
+      redshift: 0.5875528

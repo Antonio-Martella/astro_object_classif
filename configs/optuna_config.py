@@ -8,14 +8,15 @@ from src.utils.validate_type import validate_type
 
 class OptunaConfigLoader:
     """
-    This class is responsible for loading the Optuna configuration from a YAML file. 
+    This class is responsible for loading the Optuna configuration from a YAML file.
     It provides methods to access the configuration parameters and validate their types.
     """
+
     def __init__(
-            self,
-            path_config: DataPathConfig | None = None,
-            random_seed_config: RandomSeedConfig | None = None,
-        ) -> None:
+        self,
+        path_config: DataPathConfig | None = None,
+        random_seed_config: RandomSeedConfig | None = None,
+    ) -> None:
         """
         Initialize the OptunaConfigLoader.
 
@@ -27,14 +28,13 @@ class OptunaConfigLoader:
             path_config=(path_config, (DataPathConfig, type(None))),
             random_seed_config=(random_seed_config, (RandomSeedConfig, type(None))),
         )
-        
+
         self.path_config = DataPathConfig() if path_config is None else path_config
         self.random_seed_config = load_random_seed_config() if random_seed_config is None else random_seed_config
 
         # Load the Optuna configuration from the specified YAML file.
         with open(self.path_config.optuna_config, "r") as f:
             self.optuna_config = yaml.safe_load(f)
-
 
     def get_search_space(self, model_name: str) -> dict:
         """

@@ -1,17 +1,18 @@
 import argparse
 import logging
 import os
-import yaml
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+
 import uvicorn
+import yaml
 
 from configs.paths import DataPathConfig
+from src.api.main import app
 from src.data.make_datasets import make_datasets
 from src.data.retraining_data_collector import consolidate_batches_for_retraining
-from src.optimization.search import run_optimization_pipeline
 from src.monitoring.monitoring_pipeline import run_monitoring
-from src.api.main import app
+from src.optimization.search import run_optimization_pipeline
 from src.predict.batch_predict import run_prediction
 from src.predict.streaming_predict import run_single_prediction
 from src.training.train import run_training
@@ -23,25 +24,15 @@ logger = logging.getLogger(__name__)
 
 def parse_arguments() -> argparse.Namespace:
     # Parser initialization
-    parser = argparse.ArgumentParser(
-        description="MLOps orchestrator for the classification of astronomical objects."
-    )
+    parser = argparse.ArgumentParser(description="MLOps orchestrator for the classification of astronomical objects.")
 
     # Addition of the --mode argument
     parser.add_argument(
         "--mode",
-        type = str,
-        required = True,
-        choices = [
-            "make-datasets", 
-            "monitoring", 
-            "optimization", 
-            "api", 
-            "prediction", 
-            "single-prediction", 
-            "training"
-        ],
-        help = "Select the pipeline stage to execute.",
+        type=str,
+        required=True,
+        choices=["make-datasets", "monitoring", "optimization", "api", "prediction", "single-prediction", "training"],
+        help="Select the pipeline stage to execute.",
     )
 
     # # Addition of the --batch argument for monitoring
@@ -50,8 +41,8 @@ def parse_arguments() -> argparse.Namespace:
         type=str,
         nargs="+",
         default=None,
-        help="One or more batch files to monitor (e.g., --batch day_6.csv day_7.csv). If omitted, " \
-            "all of them are monitored.",
+        help="One or more batch files to monitor (e.g., --batch day_6.csv day_7.csv). If omitted, "
+        "all of them are monitored.",
     )
 
     parser.add_argument(
@@ -72,9 +63,9 @@ def parse_arguments() -> argparse.Namespace:
     # Return the arguments read from the terminal.
     return parser.parse_args()
 
+
 def optimization_setup(path_config: DataPathConfig | None = None) -> None:
-    """
-    """
+    """ """
     validate_type(path_config=(path_config, (DataPathConfig, type(None))))
 
     path_config = DataPathConfig() if path_config is None else path_config
@@ -86,24 +77,20 @@ def optimization_setup(path_config: DataPathConfig | None = None) -> None:
     run_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     dir_timestamp = path_config.optimization_dir_log / f"run_{run_timestamp}"
 
-    # Creo i path dei log 
+    # Creo i path dei log
     run_log_file = dir_timestamp / f"run_{run_timestamp}.log"
     trials_log_file = dir_timestamp / f"trials_{run_timestamp}.log"
 
     # Definisco il logger
-    setup_logger(
-        run_log_file_path=run_log_file, 
-        handler_mode="a",
-        main_log_file_path=path_config.main_log
-    )
+    setup_logger(run_log_file_path=run_log_file, handler_mode="a", main_log_file_path=path_config.main_log)
 
     # Avvio la pipeline di ottimizzazione
     logger.info("Starting the search with the optimization of the best model...")
     run_optimization_pipeline(run_log_file, trials_log_file)
 
+
 def ask_confirmation(question: str) -> bool:
-    """
-    """
+    """ """
     validate_type(question=(question, str))
     while True:
         answer = input(f"\n{question} [y/n]: ").strip().lower()
@@ -118,21 +105,23 @@ def ask_confirmation(question: str) -> bool:
 
 def main(path_config: DataPathConfig | None = None) -> None:
     validate_type(path_config=(path_config, (DataPathConfig, type(None))))
+    path_config = DataPathConfig() if path_config is None else path_config
     args = parse_arguments()
+
+    with open(path_config.schemas_api, "r") as f:
+        server_config = yaml.safe_load(f)["server"]
 
     Path(path_config.make_dataset_log).parent.mkdir(parents=True, exist_ok=True)
     if args.mode == "make-datasets":
         setup_logger(
-            run_log_file_path=path_config.make_dataset_log, 
-            handler_mode="a",
-            main_log_file_path=path_config.main_log
+            run_log_file_path=path_config.make_dataset_log, handler_mode="a", main_log_file_path=path_config.main_log
         )
         try:
             logger.info("Starting dataset creation...")
             make_datasets()
         except Exception as e:
             logger.error("It was not possible to complete the dataset construction process.")
-            raise RuntimeError(f"Dataset creation process failed:: {e}") from e
+            raise RuntimeError(f"Dataset creation process failed: {e}") from e
         logger.info("The datasets have been successfully downloaded, split, and cleaned.")
         logger.info("-------------------------------------------------------------------")
 
@@ -140,9 +129,7 @@ def main(path_config: DataPathConfig | None = None) -> None:
     elif args.mode == "monitoring":
         Path(path_config.monitoring_log).parent.mkdir(parents=True, exist_ok=True)
         setup_logger(
-            run_log_file_path=path_config.monitoring_log, 
-            handler_mode="a",
-            main_log_file_path=path_config.main_log
+            run_log_file_path=path_config.monitoring_log, handler_mode="a", main_log_file_path=path_config.main_log
         )
         try:
             logger.info("Starting monitoring process...")
@@ -153,7 +140,7 @@ def main(path_config: DataPathConfig | None = None) -> None:
                     f"Retraining required (triggered at '{batch_name}'). "
                     "Do you want to update the training dataset by consolidating the monitored batches?"
                 ):
-                    try: 
+                    try:
                         logger.info("Starting training dataset consolidation...")
                         consolidate_batches_for_retraining(batch_name)
                         if ask_confirmation(
@@ -166,7 +153,7 @@ def main(path_config: DataPathConfig | None = None) -> None:
                                 optimization_setup()
                             except Exception as e:
                                 logger.error("Error during the retraining phase")
-                                raise RuntimeError(f"Failed retraining: {e}") from e 
+                                raise RuntimeError(f"Failed retraining: {e}") from e
                     except Exception as e:
                         logger.error("Error while consolidating dataset following retraining trigger")
                         raise RuntimeError(f"Dataset consolidation failed:: {e}") from e
@@ -184,21 +171,17 @@ def main(path_config: DataPathConfig | None = None) -> None:
             raise RuntimeError(f"Error during the optimization phase: {e}") from e
         logger.info("Hyperparameter optimization process completed.")
         logger.info("-------------------------------------------------------------------")
-        
+
     elif args.mode == "api":
         Path(path_config.api_log).parent.mkdir(parents=True, exist_ok=True)
-        setup_logger(
-            run_log_file_path=path_config.api_log, 
-            handler_mode="a",
-            main_log_file_path=path_config.main_log
-        )
+        setup_logger(run_log_file_path=path_config.api_log, handler_mode="a", main_log_file_path=path_config.main_log)
         try:
             logger.info("Starting API interface..")
             os.environ["MODEL_NAME"] = args.model_name
             uvicorn.run(
                 app,
-                host="0.0.0.0",
-                port=8000,
+                host=server_config["host"],
+                port=server_config["port"],
             )
         except Exception as e:
             logger.error("Error opening the API interface")
@@ -209,9 +192,7 @@ def main(path_config: DataPathConfig | None = None) -> None:
     elif args.mode == "prediction":
         Path(path_config.inference_log).parent.mkdir(parents=True, exist_ok=True)
         setup_logger(
-            run_log_file_path=path_config.inference_log, 
-            handler_mode="a",
-            main_log_file_path=path_config.main_log
+            run_log_file_path=path_config.inference_log, handler_mode="a", main_log_file_path=path_config.main_log
         )
         try:
             logger.info("Start inference session...")
@@ -226,16 +207,12 @@ def main(path_config: DataPathConfig | None = None) -> None:
     elif args.mode == "single-prediction":
         Path(path_config.inference_log).parent.mkdir(parents=True, exist_ok=True)
         setup_logger(
-            run_log_file_path=path_config.inference_log, 
-            handler_mode="a",
-            main_log_file_path=path_config.main_log
+            run_log_file_path=path_config.inference_log, handler_mode="a", main_log_file_path=path_config.main_log
         )
         try:
-            run_single_prediction(
-                model_name=args.model_name
-            )
+            run_single_prediction(model_name=args.model_name)
         except Exception as e:
-            logger.error(f"Error during evaluation of the single record.")
+            logger.error("Error during evaluation of the single record.")
             raise ValueError(f"Prediction single record failed: {e}") from e
 
         logger.info("Inference session ended.")
@@ -243,9 +220,7 @@ def main(path_config: DataPathConfig | None = None) -> None:
     elif args.mode == "training":
         Path(path_config.training_log).parent.mkdir(parents=True, exist_ok=True)
         setup_logger(
-            run_log_file_path=path_config.training_log, 
-            handler_mode="a",
-            main_log_file_path=path_config.main_log
+            run_log_file_path=path_config.training_log, handler_mode="a", main_log_file_path=path_config.main_log
         )
         logger.info("Start training...")
         # copio la lista di tutti i modelli supportati dalla repository
@@ -281,13 +256,14 @@ def main(path_config: DataPathConfig | None = None) -> None:
                 raise ValueError(f"Invalid hyperparameters format: {e}") from e
         try:
             run_training(
-                model_name, 
+                model_name,
                 custom_params_dict,
             )
         except Exception as e:
             logger.error("Error during training of the selected model.")
             raise ValueError(f"Training failed: {e}") from e
 
+
 if __name__ == "__main__":
-    path_config=DataPathConfig()
+    path_config = DataPathConfig()
     main(path_config)

@@ -3,7 +3,6 @@ import json
 import logging
 import os
 import warnings
-from datetime import datetime
 from pathlib import Path
 
 import joblib
@@ -13,9 +12,9 @@ from imblearn.pipeline import Pipeline as ImbPipeline
 from mlflow.models.signature import infer_signature
 from sklearn.preprocessing import LabelEncoder
 
-from configs.paths import DataPathConfig, PROJECT_ROOT
-from configs.pipeline_loader import load_preprocessing_config
 from configs.optuna_config import OptunaConfigLoader
+from configs.paths import PROJECT_ROOT, DataPathConfig
+from configs.pipeline_loader import load_preprocessing_config
 from src.optimization.core import optimize_model
 from src.training.data import load_split_and_encode_dataset
 from src.training.train import fit_and_evaluate_model
@@ -75,12 +74,12 @@ def _optimize_step(
     # Start the search for the best model and best hyperparameters
     with mlflow.start_run(run_name=optuna_config.optuna_config["experiment"]["name_experiment"]):
         best_hyperparameters = optimize_model(
-            optuna_config=optuna_config, 
-            X=X, 
-            y=y, 
-            groups=groups, 
+            optuna_config=optuna_config,
+            X=X,
+            y=y,
+            groups=groups,
             label_encoder=label_encoder,
-            trials_log_file=trials_log_file
+            trials_log_file=trials_log_file,
         )
 
     best_resampling_strategy = best_hyperparameters.pop("resampling_strategy")
@@ -311,7 +310,7 @@ def _log_experiment_result(
         path_config=(path_config, DataPathConfig),
         run_log_file=(run_log_file, Path),
         trials_log_file=(trials_log_file, Path),
-        label_encoder=(label_encoder, LabelEncoder)
+        label_encoder=(label_encoder, LabelEncoder),
     )
     if len(X_train) == 0 or len(X_test) == 0:
         raise ValueError("Attention length of X_train or X_test is zero!")
@@ -381,10 +380,7 @@ def _log_experiment_result(
     logger.info("Optimization pipeline completed successfully!")
 
 
-def run_optimization_pipeline(
-        run_log_file: str | Path, 
-        trials_log_file: str | Path
-    ) -> None:
+def run_optimization_pipeline(run_log_file: str | Path, trials_log_file: str | Path) -> None:
     """
     Run the entire optimization pipeline, including data loading, model optimization,
     final training, report generation, and logging to MLflow.
@@ -422,13 +418,13 @@ def run_optimization_pipeline(
     # ---------------------------------------------------------
     try:
         best_model_name, best_resampling_strategy, best_scaler_strategy, clean_best_hyperparams = _optimize_step(
-            optuna_config=optuna_config, 
-            X=X_train, 
-            y=y_train_encoded, 
-            groups=groups_train, 
+            optuna_config=optuna_config,
+            X=X_train,
+            y=y_train_encoded,
+            groups=groups_train,
             label_encoder=label_encoder,
-            path_config=path_config, 
-            trials_log_file=trials_log_file,
+            path_config=path_config,
+            trials_log_file=Path(trials_log_file),
         )
     except Exception as e:
         logger.error("Error during the search for the best model and hyperparameters: %s", e, exc_info=True)
@@ -491,11 +487,10 @@ def run_optimization_pipeline(
             test_scores=score_best_model,
             experiment_metadata=experiment_metadata,
             path_config=path_config,
-            run_log_file=run_log_file,
-            trials_log_file=trials_log_file,
+            run_log_file=Path(run_log_file),
+            trials_log_file=Path(trials_log_file),
             label_encoder=label_encoder,
         )
     except Exception as e:
         logger.error("Error during saving to MLflow: %s", e, exc_info=True)
         raise
-

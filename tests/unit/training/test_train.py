@@ -362,4 +362,6 @@ class TestFitAndEvaluateModel:
             preprocess_config, model_name, scaler_strategy, resampling_strategy, custom_params
         )
         pipeline_mock.fit.assert_called_once_with(X_train, y_train_encoded)
-        mock_evaluate_classification_metrics.assert_called_once_with(pipeline_mock, X_test, y_test_encoded)
+        mock_evaluate_classification_metrics.assert_called_once_with(
+            X=X_test, y_true=y_test_encoded, model=pipeline_mock, label_encoder=None
+        )

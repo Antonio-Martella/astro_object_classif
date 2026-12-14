@@ -510,7 +510,7 @@ class TestRunCrossValidation:
             preprocessing_config, model_name, scaler_strategy, resampling_strategy, custom_params
         )
 
-        args, _ = mock_evaluate_classification_metrics.call_args
-        assert args[0] is mock_build_training_pipeline.return_value
-        pd.testing.assert_frame_equal(args[1], X.iloc[[4, 5]])
-        pd.testing.assert_series_equal(args[2], y.iloc[[4, 5]])
+        _, kwargs = mock_evaluate_classification_metrics.call_args
+        assert kwargs["model"] is mock_build_training_pipeline.return_value
+        pd.testing.assert_frame_equal(kwargs["X"], X.iloc[[4, 5]])
+        pd.testing.assert_series_equal(kwargs["y_true"], y.iloc[[4, 5]])

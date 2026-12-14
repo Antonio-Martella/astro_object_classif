@@ -402,7 +402,8 @@ class TestLoadAndSplitData:
         """
             This test checks that if the lengths of the features dataset and target series do not match, the
         load_and_split_data function should raise a ValueError with the appropriate message.
-        It mocks the dataset loading and feature/target definition to simulate a scenario where the lengths are mismatched.
+        It mocks the dataset loading and feature/target definition to simulate a scenario
+        where the lengths are mismatched.
         """
         mock_load_dataset.return_value = dummy_dataset
         mock_define_features_target.return_value = (

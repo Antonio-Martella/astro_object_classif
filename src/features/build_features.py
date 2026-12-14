@@ -64,11 +64,8 @@ class AstroFeatureEngineer(BaseEstimator, TransformerMixin):
         self.clean_prepr_config = clean_prepr_config
         self.verbose = verbose
 
-    def fit(self, X: pd.DataFrame, y = None):
-        validate_type(
-            X=(X, pd.DataFrame),
-            y=(y, type(None))
-        )
+    def fit(self, X: pd.DataFrame, y=None):
+        validate_type(X=(X, pd.DataFrame), y=(y, type(None)))
         self.is_fitted_ = True
         return self
 
@@ -76,10 +73,7 @@ class AstroFeatureEngineer(BaseEstimator, TransformerMixin):
         return True
 
     def transform(self, X: pd.DataFrame, y=None) -> pd.DataFrame:
-        validate_type(
-            X=(X, pd.DataFrame),
-            y=(y, (pd.Series, type(None)))
-        )
+        validate_type(X=(X, pd.DataFrame), y=(y, (pd.Series, type(None))))
         X_copy = X.copy()
 
         required_cols = list(set([col for pair in self.clean_prepr_config.new_features for col in pair]))
@@ -99,5 +93,5 @@ class AstroFeatureEngineer(BaseEstimator, TransformerMixin):
                 "Feature engineering completed successfully. New color-index features ['u-g', 'g-r', 'r-i', 'i-z'] "
                 "have been added to the dataset."
             )
-            
+
         return X_copy

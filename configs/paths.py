@@ -62,6 +62,7 @@ class DataPathConfig:
     preprocessing_config: Path = CONFIGS_DIR / "preprocessing.yaml"
     monitoring_config: Path = CONFIGS_DIR / "monitoring.yaml"
     randomseed_config: Path = CONFIGS_DIR / "random_seed.yaml"
+    schemas_api: Path = CONFIGS_DIR / "schemas_api.yaml"
 
     # Model definitions and hyperparameter search spaces
     search_space_models_config_dir: Path = CONFIGS_DIR / "search_space_models"

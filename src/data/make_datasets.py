@@ -1,5 +1,5 @@
-import logging
 import json
+import logging
 import os
 from pathlib import Path
 from typing import get_type_hints
@@ -20,7 +20,6 @@ from configs.pipeline_loader import (
 from src.data.holdout_split_data import SplitProductionSimulation
 from src.data.ingestion import KaggleDownloader
 from src.data.preprocessing import ProcessedDataSaver, build_stateless_cleaning_pipeline
-from src.optimization.search import file_md5
 from src.utils.logger import restore_logging_after_mlflow
 from src.utils.validate_type import validate_type
 
@@ -56,14 +55,14 @@ def run_cleaning(
     validate_type(
         df=(df, pd.DataFrame),
         path_config=(path_config, (DataPathConfig, type(None))),
-        clean_preprocessing_config=(clean_preprocessing_config, (CleanPreprocessingConfig, type(None)))
+        clean_preprocessing_config=(clean_preprocessing_config, (CleanPreprocessingConfig, type(None))),
     )
 
-    path_config = DataPathConfig() if path_config is None \
-        else path_config
-    
-    clean_preprocessing_config = load_cleaning_preprocessing_config() if clean_preprocessing_config is None \
-        else clean_preprocessing_config
+    path_config = DataPathConfig() if path_config is None else path_config
+
+    clean_preprocessing_config = (
+        load_cleaning_preprocessing_config() if clean_preprocessing_config is None else clean_preprocessing_config
+    )
 
     cleaner_pipeline = build_stateless_cleaning_pipeline(clean_preprocessing_config)
 
@@ -79,6 +78,8 @@ def run_cleaning(
 
 
 def run_mlflow_tracking(pipeline: Imbpipeline, path_config: DataPathConfig) -> None:
+    from src.optimization.search import file_md5
+
     for name, expected_type in get_type_hints(run_mlflow_tracking).items():
         if name == "return":
             continue
@@ -164,24 +165,20 @@ def make_datasets():
         logger.exception("Error occurred during the dataset splitting (Train/Production).")
         raise RuntimeError(f"Phase 2 failed: {e}") from e
 
-    try: 
-        directory=path_config.split_archived_batches_path
+    try:
+        directory = path_config.split_archived_batches_path
         directory.mkdir(parents=True, exist_ok=True)
         for file in directory.iterdir():
             if file.is_file():
                 file.unlink()
-        metadata_batch = {
-            "number_file": 0,
-            "number_records": 0,
-            "archived_batch_files": []
-        }
+        metadata_batch = {"number_file": 0, "number_records": 0, "archived_batch_files": []}
         path_config.split_archived_batches_metadata_path.parent.mkdir(parents=True, exist_ok=True)
         with open(path_config.split_archived_batches_metadata_path, "w", encoding="utf-8") as file:
             json.dump(metadata_batch, file, indent=4)
         path_config.retraining_decision_report.parent.mkdir(parents=True, exist_ok=True)
         with open(path_config.retraining_decision_report, "w") as file:
             json.dump({}, file, indent=4)
-        
+
     except Exception as e:
         logger.exception("Error occurred while cleaning the archived batch directory.")
         raise RuntimeError(f"Phase 2 failed: {e}") from e

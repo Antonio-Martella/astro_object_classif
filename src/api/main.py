@@ -1,12 +1,15 @@
-from contextlib import asynccontextmanager
-import logging
-
 import io
+import logging
 import os
+from contextlib import asynccontextmanager
+
+import pandas as pd
+import yaml
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
-import pandas as pd
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
+from configs.paths import DataPathConfig
 from src.api.dependencies import get_predictor
 from src.api.schemas import (
     AstroObservationBatchInput,
@@ -17,28 +20,34 @@ from src.api.schemas import (
 )
 from src.predict.predictor import AstroPredict
 from src.utils.logger import restore_logging_after_mlflow
+from src.utils.validate_type import validate_type
 
 logger = logging.getLogger(__name__)
 
+path_config = DataPathConfig()
+
+with open(path_config.schemas_api, "r") as f:
+    api_config = yaml.safe_load(f)["api"]
+
 
 # =====================================================================
-# 1. LIFESPAN 
+# 1. LIFESPAN
 # =====================================================================
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
-    Manages the startup and shutdown of the API. 
+    Manages the startup and shutdown of the API.
     Loads the ML model into memory once at startup.
     """
     logger.info("API startup: loading the AstroPredict model into memory...")
     model_name = os.getenv("MODEL_NAME", "Classification_Astro_Model")
-    # Instantiate the model and save it to the app's global state
+
     app.state.predictor = AstroPredict(model_name=model_name, verbose=False)
     restore_logging_after_mlflow()
     logger.info("Model successfully loaded. Server ready for predictions!")
-    
-    yield 
-    
+
+    yield
+
     logger.info("API shutdown: releasing resources...")
     app.state.predictor = None
 
@@ -68,6 +77,17 @@ app = FastAPI(
     description="Verify that the API is operational and that the MLflow model is correctly loaded into memory.",
 )
 def health_check(predictor: AstroPredict = Depends(get_predictor)) -> HealthOutput:
+    """
+    Health check endpoint to verify the API and model status.
+
+    Args:
+        predictor (AstroPredict): The AstroPredict instance for making predictions.
+
+    Returns:
+        HealthOutput: The health status of the API and model.
+    """
+    validate_type(predictor=(predictor, AstroPredict))
+
     model_loaded = predictor is not None
     model_name = getattr(predictor, "model_name", "Classification_Astro_Model")
     model_version = getattr(predictor, "model_version", "latest")
@@ -88,12 +108,25 @@ def health_check(predictor: AstroPredict = Depends(get_predictor)) -> HealthOutp
     response_model=PredictionOutput,
     tags=["Predictions"],
     summary="Classification of a single astronomical observation",
-    description="It predicts the celestial class (GALAXY, STAR, QSO) and the associated confidence for a single observation.",
+    description=(
+        "It predicts the celestial class (GALAXY, STAR, QSO) and the associated confidence for a single observation."
+    ),
 )
 def predict_single(
     observation: AstroObservationInput,
     predictor: AstroPredict = Depends(get_predictor),
 ) -> PredictionOutput:
+    """
+    Endpoint for predicting the class of a single astronomical observation.
+
+    Args:
+        observation (AstroObservationInput): A single astronomical observation.
+        predictor (AstroPredict): The AstroPredict instance for making predictions.
+
+    Returns:
+        PredictionOutput: The prediction for the single observation.
+    """
+    validate_type(observation=(observation, AstroObservationInput), predictor=(predictor, AstroPredict))
     try:
         input_df = pd.DataFrame([observation.model_dump(by_alias=True)])
 
@@ -128,12 +161,25 @@ def predict_single(
     response_model=BatchPredictionOutput,
     tags=["Predictions"],
     summary="Vectorized classification of a batch of observations",
-    description="Process a list of observations (from 1 to 1,000 elements) in a single, efficient matrix operation.",
+    description=f"Process a list of observations (from {api_config['min_length_batch_size']} to "
+    f" {api_config['max_length_batch_size']} elements) in a single, efficient matrix operation.",
 )
 def predict_batch(
     batch: AstroObservationBatchInput,
     predictor: AstroPredict = Depends(get_predictor),
 ) -> BatchPredictionOutput:
+    """
+    Endpoint for predicting the classes of a batch of astronomical observations.
+
+    Args:
+        batch (AstroObservationBatchInput): A batch of astronomical observations.
+        predictor (AstroPredict): The AstroPredict instance for making predictions.
+
+    Returns:
+        BatchPredictionOutput: The predictions for the batch of observations.
+    """
+    validate_type(batch=(batch, AstroObservationBatchInput), predictor=(predictor, AstroPredict))
+
     try:
         batch_data = [obs.model_dump(by_alias=True) for obs in batch.batch_list]
         input_df = pd.DataFrame(batch_data)
@@ -167,6 +213,7 @@ def predict_batch(
             detail=f"Internal error during batch prediction: {str(e)}",
         ) from e
 
+
 # =====================================================================
 # 6. ENDPOINT: POST /predict/csv (CSV File Upload and Download)
 # =====================================================================
@@ -174,15 +221,29 @@ def predict_batch(
     "/predict/csv",
     tags=["Predictions"],
     summary="Prediction from CSV file with result download",
-    description="It allows you to upload a CSV file of astronomical observations and returns " \
-        "the CSV file enriched with predictions.",
+    description="It allows you to upload a CSV file of astronomical observations and returns "
+    "the CSV file enriched with predictions.",
 )
 async def predict_csv(
     file: UploadFile = File(..., description="CSV file containing astronomical observations."),
     predictor: AstroPredict = Depends(get_predictor),
 ) -> StreamingResponse:
-    # 1. Controllo difensivo sull'estensione del file
-    if not file.filename.endswith(".csv"):
+    """
+    Endpoint for predicting the classes of astronomical observations from a CSV file.
+
+    Args:
+        file (UploadFile): The CSV file containing astronomical observations.
+        predictor (AstroPredict): The AstroPredict instance for making predictions.
+
+    Returns:
+        StreamingResponse: A streaming response containing the CSV file with predictions.
+
+    Raises:
+        HTTPException: If the uploaded file is not a CSV or if there is an error during processing.
+    """
+    validate_type(file=(file, (UploadFile, StarletteUploadFile)), predictor=(predictor, AstroPredict))
+
+    if not file.filename or not file.filename.endswith(".csv"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid file format: only files with the .csv extension may be uploaded.",

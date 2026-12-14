@@ -1,10 +1,10 @@
-from typing import Any
 import json
-from pathlib import Path
-import joblib
 import logging
-import mlflow
+from pathlib import Path
+from typing import Any
 
+import joblib
+import mlflow
 import pandas as pd
 from imblearn.pipeline import Pipeline as ImbPipeline
 from sklearn.preprocessing import LabelEncoder
@@ -12,13 +12,14 @@ from sklearn.preprocessing import LabelEncoder
 from configs.paths import DataPathConfig
 from configs.pipeline_config import PreprocessingConfig
 from configs.pipeline_loader import load_preprocessing_config
-from src.training.pipeline import build_training_pipeline
 from src.training.data import load_split_and_encode_dataset
+from src.training.pipeline import build_training_pipeline
+from src.utils.logger import restore_logging_after_mlflow
 from src.utils.metrics import evaluate_classification_metrics
 from src.utils.validate_type import validate_type
-from src.utils.logger import restore_logging_after_mlflow
 
 logger = logging.getLogger(__name__)
+
 
 def _log_model_to_mlflow(
     pipeline: ImbPipeline,
@@ -51,26 +52,21 @@ def _log_model_to_mlflow(
     restore_logging_after_mlflow()
     logger.info("Model successfully registered to MLflow as 'Classification_Astro_Model'!")
 
-def run_training(
-        model_name: str,
-        custom_params: dict[str, Any] | None = None,
-        config_path: DataPathConfig | None = None
-    ):
 
+def run_training(
+    model_name: str, custom_params: dict[str, Any] | None = None, config_path: DataPathConfig | None = None
+):
     config_path = DataPathConfig() if config_path is None else config_path
 
-    X_train, X_test, y_train_encoded, y_test_encoded, _, _, label_encoder = load_split_and_encode_dataset(save_encoder=True)
+    X_train, X_test, y_train_encoded, y_test_encoded, _, _, label_encoder = load_split_and_encode_dataset(
+        save_encoder=True
+    )
     logger.info("Dataset split and encoding completed successfully.")
 
     if custom_params is None:
-            logger.info(
-                f"Starting the training phase for model '{model_name}' " \
-                "with DEFAULT hyperparameters."
-            )
+        logger.info(f"Starting the training phase for model '{model_name}' " "with DEFAULT hyperparameters.")
     else:
-        logger.info(
-            f"Starting the training phase for model '{model_name}' with CUSTOM hyperparameters:"
-        )
+        logger.info(f"Starting the training phase for model '{model_name}' with CUSTOM hyperparameters:")
         print(custom_params)
         for k, v in custom_params.items():
             logger.info(f"   {k} = {v}")
@@ -82,7 +78,7 @@ def run_training(
         y_train_encoded=y_train_encoded,
         y_test_encoded=y_test_encoded,
         label_encoder=label_encoder,
-        custom_params=custom_params
+        custom_params=custom_params,
     )
     logger.info("Model fitting and evaluation completed successfully.")
     logger.info("Model metrics:")
@@ -94,30 +90,30 @@ def run_training(
     joblib.dump(pipeline, config_path.custom_model_pipeline)
 
     Path(config_path.custom_model_metrics).parent.mkdir(parents=True, exist_ok=True)
-    with open(config_path.custom_model_metrics, 'w', encoding='utf-8') as file:
+    with open(config_path.custom_model_metrics, "w", encoding="utf-8") as file:
         json.dump(metrics, file, indent=4)
 
     if custom_params is None:
-        with open(config_path.custom_model_hyperparameters, 'w', encoding='utf-8') as file:
+        with open(config_path.custom_model_hyperparameters, "w", encoding="utf-8") as file:
             json.dump({"model_name": model_name, "hyperparameters": "default"}, file, indent=4)
     else:
         custom_params["model_name"] = model_name
-        with open(config_path.custom_model_hyperparameters, 'w', encoding='utf-8') as file:
+        with open(config_path.custom_model_hyperparameters, "w", encoding="utf-8") as file:
             json.dump(custom_params, file, indent=4)
 
     logger.info(
-        "Saving metrics and the model locally to: \n" \
-        f"  - pipeline model: {config_path.custom_model_pipeline}\n" \
-        f"  - metrics report: {config_path.custom_model_metrics}\n" \
+        "Saving metrics and the model locally to: \n"
+        f"  - pipeline model: {config_path.custom_model_pipeline}\n"
+        f"  - metrics report: {config_path.custom_model_metrics}\n"
         f"  - hyperparameters report: {config_path.custom_model_hyperparameters}"
     )
 
     while True:
         answer = input("Do you want to register this model in MLflow as the active model for inference? [y/n]: ")
-        if answer == 'n':
+        if answer == "n":
             logger.info("The model was saved locally, but it was not saved to MLflow.")
             break
-        elif answer == 'y':
+        elif answer == "y":
             _log_model_to_mlflow(
                 pipeline=pipeline,
                 model_name=model_name,
@@ -153,7 +149,8 @@ def fit_and_evaluate_model(
         X_test (pd.Dataframe): Test feature matrix used to evaluate the model.
         y_train_encoded (pd.Series) : Target labels for the training set.
         y_test_encoded (pd.Series) : Target labels for the test set.
-        preprocess_config (PreprocessingConfig, None) : Optional preprocessing configuration. If None, the default config is loaded.
+        preprocess_config (PreprocessingConfig, None) : Optional preprocessing configuration.
+            If None, the default config is loaded.
         custom_params (dict[str, Any], None) : Optional custom hyperparameters for the selected model.
         resampling_strategy (str, None): Optional resampling strategy to apply before model training
             (e.g., "smote", "undersampling").
@@ -161,7 +158,8 @@ def fit_and_evaluate_model(
         label_encoder (list[str], LabelEncoder, dict, None) : Label encoder for the target.
 
     Returns:
-        tuple[ImbPipeline, dict[str, Any]] : A trained pipeline and a dictionary of evaluation metrics computed on the test set.
+        tuple[ImbPipeline, dict[str, Any]] : A trained pipeline and a dictionary of evaluation metrics
+            computed on the test set.
 
     Raises:
         ValueError : If the input dimensions do not match, or if the preprocessing,
@@ -215,7 +213,9 @@ def fit_and_evaluate_model(
         raise ValueError(f"Attention: Problem during PIPELINE definition in training pipeline. Error {e}.") from e
 
     try:
-        metrics = evaluate_classification_metrics(X=X_test, y_true=y_test_encoded, model=pipeline, label_encoder=label_encoder)
+        metrics = evaluate_classification_metrics(
+            X=X_test, y_true=y_test_encoded, model=pipeline, label_encoder=label_encoder
+        )
     except Exception as e:
         raise ValueError(f"Attention: Problem during EVALUATION of the trained model. Error {e}.") from e
 

@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any
+
 import yaml
 
 from configs.paths import DataPathConfig
@@ -36,7 +37,7 @@ def _read_yaml(file_yaml_path: Path) -> dict[str, Any]:
     if not file_yaml_path.exists():
         raise FileNotFoundError("The yaml file not found")
 
-    if file_yaml_path.suffix != '.yaml':
+    if file_yaml_path.suffix != ".yaml":
         raise ValueError(f"Invalid extension: the file must be a yaml (received: '{file_yaml_path.suffix }')")
 
     with open(file_yaml_path, "r", encoding="utf-8") as f:
@@ -58,7 +59,7 @@ def load_kaggle_config(path_config: DataPathConfig | None = None) -> KaggleConfi
 
     Returns:
         KaggleConfig: Immutable dataclass with Kaggle dataset metadata.
-    
+
     Raises:
         FileNotFoundError: If the data.yaml file does not exist at the specified path.
     """
@@ -66,7 +67,7 @@ def load_kaggle_config(path_config: DataPathConfig | None = None) -> KaggleConfi
 
     if not path_config.data_config.exists():
         raise FileNotFoundError(f"Configuration data file not found at path: {path_config.data_config}")
-    
+
     raw = _read_yaml(path_config.data_config)
     return KaggleConfig(**raw["kaggle"])
 
@@ -83,7 +84,7 @@ def load_split_holdout_config(path_config: DataPathConfig | None = None) -> Spli
 
     Returns:
         SplitHoldoutConfig: Parameters for temporal/holdout partitioning.
-    
+
     Raises:
         FileNotFoundError: If the data.yaml file does not exist at the specified path.
     """
@@ -91,7 +92,7 @@ def load_split_holdout_config(path_config: DataPathConfig | None = None) -> Spli
 
     if not path_config.data_config.exists():
         raise FileNotFoundError(f"Configuration data file not found at path: {path_config.data_config}")
-    
+
     raw = _read_yaml(path_config.data_config)
     return SplitHoldoutConfig(**raw["split_dataset_holdout"])
 
@@ -144,14 +145,16 @@ def load_cleaning_preprocessing_config(path_config: DataPathConfig | None = None
 
     Returns:
         CleanPreprocessingConfig: Cleaning thresholds and feature derivation rules.
-    
+
     Raises:
         FileNotFoundError: If the preprocessing.yaml file does not exist at the specified path.
     """
     path_config = DataPathConfig() if path_config is None else path_config
 
     if not path_config.preprocessing_config.exists():
-        raise FileNotFoundError(f"Preprocessing configuration file not found at path: {path_config.preprocessing_config}")
+        raise FileNotFoundError(
+            f"Preprocessing configuration file not found at path: {path_config.preprocessing_config}"
+        )
 
     raw = _read_yaml(path_config.preprocessing_config)
     return CleanPreprocessingConfig(**raw["cleaning_preprocessing"])
@@ -168,14 +171,16 @@ def load_preprocessing_config(path_config: DataPathConfig | None = None) -> Prep
 
     Returns:
         PreprocessingConfig: List of columns targeted for feature scaling.
-    
+
     Raises:
         FileNotFoundError: If the preprocessing.yaml file does not exist at the specified path.
     """
     path_config = DataPathConfig() if path_config is None else path_config
 
     if not path_config.preprocessing_config.exists():
-        raise FileNotFoundError(f"Preprocessing configuration file not found at path: {path_config.preprocessing_config}")
+        raise FileNotFoundError(
+            f"Preprocessing configuration file not found at path: {path_config.preprocessing_config}"
+        )
 
     raw = _read_yaml(path_config.preprocessing_config)
     return PreprocessingConfig(**raw["preprocessing"])
@@ -203,7 +208,7 @@ def load_drift_detection_config(path_config: DataPathConfig | None = None) -> Dr
 
     if not path_config.monitoring_config.exists():
         raise FileNotFoundError(f"Monitoring configuration file not found at path: {path_config.monitoring_config}")
-    
+
     raw = _read_yaml(path_config.monitoring_config)
     return DriftDetectionConfig(**raw["drift_monitoring"])
 
@@ -213,7 +218,7 @@ def load_performances_monitoring_config(path_config: DataPathConfig | None = Non
 
     Reads 'performance_monitoring' from monitoring.yaml to set alert limits
     for macro F1-score drops across overall and per-class streaming windows.
-    
+
     Args:
         path_config (DataPathConfig | None): Optional custom path configuration.
 
@@ -248,7 +253,7 @@ def load_retraining_policy_config(path_config: DataPathConfig | None = None) -> 
 
     if not path_config.monitoring_config.exists():
         raise FileNotFoundError(f"Monitoring configuration file not found at path: {path_config.monitoring_config}")
-    
+
     raw = _read_yaml(path_config.monitoring_config)
     return RetrainingPolicyConfig(**raw["retraining_policy"])
 
